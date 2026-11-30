@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/controller"
 	"github.com/QuantumNous/new-api/middleware"
 
@@ -18,7 +19,7 @@ func SetVideoRouter(router *gin.Engine) {
 
 	videoV1Router := router.Group("/v1")
 	videoV1Router.Use(middleware.RouteTag("relay"))
-	videoV1Router.Use(middleware.TokenAuth(), middleware.Distribute())
+	videoV1Router.Use(middleware.TokenAuth(), middleware.PrepareWandRoute, middleware.Distribute())
 	{
 		videoV1Router.POST("/video/generations", controller.RelayTask)
 		videoV1Router.GET("/video/generations/:task_id", controller.RelayTaskFetch)
@@ -30,6 +31,19 @@ func SetVideoRouter(router *gin.Engine) {
 		videoV1Router.POST("/videos", controller.RelayTask)
 		videoV1Router.GET("/videos/:task_id", controller.RelayTaskFetch)
 	}
+	wandVideo := router.Group(constant.WandTasksPath, middleware.RouteTag("relay"), middleware.TokenAuth(), middleware.PrepareWandRoute, middleware.Distribute())
+	wandVideo.POST("", controller.RelayTask)
+	wandVideo.GET("/:task_id", controller.RelayTaskFetch)
+
+	wandManagement := router.Group("", middleware.RouteTag("relay"), middleware.TokenAuth())
+	// Resource creation is a critical action. Asynchronous status polling uses
+	// the request rate limits in WandResource so it can continue until completion.
+	wandCreate := wandManagement.Group("", middleware.UserCriticalRateLimit("wand-resource"), middleware.PrepareWandRoute, middleware.Distribute())
+	wandCreate.POST(constant.WandAssetsPath, controller.WandResource)
+	wandCreate.POST(constant.WandLivenessPath, controller.WandResource)
+	wandManagement.Use(middleware.PrepareWandRoute, middleware.Distribute())
+	wandManagement.GET(constant.WandAssetsPath+"/:id", controller.WandResource)
+	wandManagement.GET(constant.WandLivenessPath+"/:id", controller.WandResource)
 
 	klingV1Router := router.Group("/kling/v1")
 	klingV1Router.Use(middleware.RouteTag("relay"))

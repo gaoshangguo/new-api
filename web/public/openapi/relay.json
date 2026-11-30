@@ -31,6 +31,9 @@
       "name": "视频生成/Sora兼容格式"
     },
     {
+      "name": "视频生成/WAND Vega"
+    },
+    {
       "name": "视频生成/Kling格式"
     },
     {
@@ -547,7 +550,7 @@
       "post": {
         "summary": "创建视频 ",
         "deprecated": false,
-        "description": "OpenAI 兼容的视频生成接口。\n\n参考文档: https://platform.openai.com/docs/api-reference/videos/create\n",
+        "description": "OpenAI 兼容的视频生成接口。\n\n参考文档: https://platform.openai.com/docs/api-reference/videos/create\n\n用 WAND Vega Pro 引用素材时，请发送 application/json，把已就绪的网关素材 id 和对应 role 放在 metadata.references 中。使用 references 时不可同时传 image、images 或 input_reference。cURL 示例中的 BASE_URL 为网关地址，API_KEY 为网关 API Key，ASSET_ID 为网关返回的素材 id。",
         "operationId": "createVideo",
         "tags": [
           "视频生成/Sora兼容格式"
@@ -583,6 +586,26 @@
                 }
               },
               "examples": {}
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WandCompatibleVideoRequest"
+              },
+              "example": {
+                "model": "wand-vega-video-1.0-pro",
+                "prompt": "画面中的人物缓缓转头看向镜头",
+                "duration": 5,
+                "metadata": {
+                  "resolution": "1080P",
+                  "ratio": "16:9",
+                  "references": [
+                    {
+                      "asset_id": "asset-example",
+                      "role": "reference_image"
+                    }
+                  ]
+                }
+              }
             }
           }
         },
@@ -682,6 +705,18 @@
         "security": [
           {
             "BearerAuth": []
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "Sora 兼容格式",
+            "source": "curl -X POST \"$BASE_URL/v1/videos\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -F \"model=sora-2\" \\\n  -F \"prompt=A cat dancing\" \\\n  -F \"seconds=8\""
+          },
+          {
+            "lang": "curl",
+            "label": "WAND Vega 素材引用",
+            "source": "curl -X POST \"$BASE_URL/v1/videos\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n  \"model\": \"wand-vega-video-1.0-pro\",\n  \"prompt\": \"画面中的人物缓缓转头看向镜头\",\n  \"duration\": 5,\n  \"metadata\": {\n    \"resolution\": \"1080P\",\n    \"ratio\": \"16:9\",\n    \"references\": [\n      {\n        \"asset_id\": \"'\"$ASSET_ID\"'\",\n        \"role\": \"reference_image\"\n      }\n    ]\n  }\n}'"
           }
         ]
       }
@@ -1163,11 +1198,472 @@
         ]
       }
     },
+    "/v1/wand/vega-video-liveness": {
+      "post": {
+        "summary": "发起 WAND 真人活体认证",
+        "description": "使用网关地址和网关 API Key。cURL 示例中的 BASE_URL 为网关地址（如 https://gateway.example.com），API_KEY 为网关 API Key。\n\n真人素材调用的第一步。请求体可传 {}，也可用 model 选择有权限的 Vega Pro 模型。调用前确保对应 TokenHub 渠道已开通素材库及 Vega Pro 权限。\n\n收到 token_id 和 h5_link 后，由本人打开链接完成认证，再使用 token_id 查询。认证结果通过状态查询获取。",
+        "operationId": "createWandVegaLiveness",
+        "tags": [
+          "视频生成/WAND Vega"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WandLivenessCreateRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "认证已创建，返回 token_id 和 h5_link。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WandLivenessCreated"
+                },
+                "example": {
+                  "token_id": "liveness-example",
+                  "h5_link": "https://verify.example.com/h5?token=example",
+                  "request_id": "request-example"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "请求参数有误。"
+          },
+          "401": {
+            "description": "缺少网关 API Key，或 API Key 已失效。"
+          },
+          "403": {
+            "description": "当前 API Key、项目或上游渠道没有所需权限。"
+          },
+          "413": {
+            "description": "请求体超过 1 MiB。"
+          },
+          "429": {
+            "description": "触发网关或上游限流，请稍后再试。"
+          },
+          "502": {
+            "description": "TokenHub 请求失败，或返回了无效的响应。"
+          },
+          "503": {
+            "description": "没有可用的 WAND 渠道，或绑定的 TokenHub 凭证不可用。"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "发起活体认证",
+            "source": "curl -X POST \"$BASE_URL/v1/wand/vega-video-liveness\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{}'"
+          }
+        ]
+      }
+    },
+    "/v1/wand/vega-video-liveness/{token_id}": {
+      "get": {
+        "summary": "查询 WAND 真人活体认证",
+        "description": "使用网关地址和网关 API Key。cURL 示例中的 BASE_URL 为网关地址（如 https://gateway.example.com），API_KEY 为网关 API Key。\n\n查询和引用时使用创建资源的用户或项目的网关 API Key。\n\n用发起认证时网关返回的 token_id 查询。WAIT 表示等待验证，稍后继续查询。DONE 表示验证通过，取 group_id 用于注册真人素材。FAIL 时需重新发起认证。\n\n将示例中的 LIVENESS_TOKEN_ID 设为发起认证时返回的 token_id。",
+        "operationId": "getWandVegaLiveness",
+        "tags": [
+          "视频生成/WAND Vega"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "发起活体认证时网关返回的 token_id。",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "liveness-example"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回 WAIT、DONE 或 FAIL，DONE 时返回 group_id。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WandLivenessStatus"
+                },
+                "example": {
+                  "token_id": "liveness-example",
+                  "status": "DONE",
+                  "group_id": "group-example"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少网关 API Key，或 API Key 已失效。"
+          },
+          "403": {
+            "description": "当前 API Key、项目或上游渠道没有所需权限。"
+          },
+          "404": {
+            "description": "认证不存在，或当前用户或项目无权访问。"
+          },
+          "429": {
+            "description": "触发网关或上游限流，请稍后再试。"
+          },
+          "502": {
+            "description": "TokenHub 请求失败，或返回了无效的响应。"
+          },
+          "503": {
+            "description": "没有可用的 WAND 渠道，或绑定的 TokenHub 凭证不可用。"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "查询认证状态",
+            "source": "curl -X GET \"$BASE_URL/v1/wand/vega-video-liveness/$LIVENESS_TOKEN_ID\" \\\n  -H \"Authorization: Bearer $API_KEY\""
+          }
+        ]
+      }
+    },
+    "/v1/wand/vega-video-assets": {
+      "post": {
+        "summary": "注册 WAND 视频素材",
+        "description": "使用网关地址和网关 API Key。cURL 示例中的 BASE_URL 为网关地址（如 https://gateway.example.com），API_KEY 为网关 API Key。\n\n非真人素材依次注册素材、查询至 DONE、提交视频、查询视频结果。真人素材先完成 H5 活体认证，再用认证结果的 group_id 注册素材。\n\n把示例 URL 换成腾讯可访问的图片、视频或音频地址。真人素材填写 is_real_person=true，并把示例中的 GROUP_ID 设为活体认证查询返回的 group_id。注册成功后用返回的 id 查询处理状态。",
+        "operationId": "createWandVegaAsset",
+        "tags": [
+          "视频生成/WAND Vega"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WandAssetCreateRequest"
+              },
+              "examples": {
+                "nonReal": {
+                  "summary": "非真人素材",
+                  "value": {
+                    "action": "create",
+                    "url": "https://example.com/character.jpg",
+                    "asset_type": "Image",
+                    "asset_name": "角色参考图"
+                  }
+                },
+                "real": {
+                  "summary": "真人素材",
+                  "value": {
+                    "action": "create",
+                    "url": "https://example.com/real-person.jpg",
+                    "asset_type": "Image",
+                    "is_real_person": true,
+                    "group_id": "group-example"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "注册已受理，返回素材 id 和可用的 group_id。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WandAssetCreated"
+                },
+                "example": {
+                  "id": "asset-example",
+                  "group_id": "group-example",
+                  "request_id": "request-example"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "URL、素材类型或真人认证参数有误。"
+          },
+          "401": {
+            "description": "缺少网关 API Key，或 API Key 已失效。"
+          },
+          "403": {
+            "description": "当前 API Key、项目或上游渠道没有所需权限。"
+          },
+          "404": {
+            "description": "素材分组不存在、尚未通过真人认证，或当前用户或项目无权访问。"
+          },
+          "413": {
+            "description": "请求体超过 1 MiB。"
+          },
+          "429": {
+            "description": "触发网关或上游限流，请稍后再试。"
+          },
+          "502": {
+            "description": "TokenHub 请求失败，或返回了无效的响应。"
+          },
+          "503": {
+            "description": "没有可用的 WAND 渠道，或绑定的 TokenHub 凭证不可用。"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "注册非真人素材",
+            "source": "curl -X POST \"$BASE_URL/v1/wand/vega-video-assets\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n  \"action\": \"create\",\n  \"url\": \"https://example.com/character.jpg\",\n  \"asset_type\": \"Image\",\n  \"asset_name\": \"角色参考图\"\n}'"
+          },
+          {
+            "lang": "curl",
+            "label": "注册真人素材",
+            "source": "curl -X POST \"$BASE_URL/v1/wand/vega-video-assets\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n  \"action\": \"create\",\n  \"url\": \"https://example.com/real-person.jpg\",\n  \"asset_type\": \"Image\",\n  \"is_real_person\": true,\n  \"group_id\": \"'\"$GROUP_ID\"'\"\n}'"
+          }
+        ]
+      }
+    },
+    "/v1/wand/vega-video-assets/{id}": {
+      "get": {
+        "summary": "查询 WAND 视频素材",
+        "description": "使用网关地址和网关 API Key。cURL 示例中的 BASE_URL 为网关地址（如 https://gateway.example.com），API_KEY 为网关 API Key。\n\n查询和引用时使用创建资源的用户或项目的网关 API Key。\n\nWAIT 表示素材仍在处理，稍后继续查询。DONE 表示可在 Vega Pro 生视频请求中引用，使用 asset://<网关素材ID>。FAIL 表示处理失败。查询返回的 url 为临时签名预览地址。\n\n将示例中的 ASSET_ID 设为注册素材时返回的 id。",
+        "operationId": "getWandVegaAsset",
+        "tags": [
+          "视频生成/WAND Vega"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "注册素材时网关返回的 id。",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "asset-example"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回 WAIT、DONE 或 FAIL，素材就绪时可能返回临时预览地址。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WandAssetStatus"
+                },
+                "example": {
+                  "id": "asset-example",
+                  "status": "DONE",
+                  "group_id": "group-example",
+                  "url": "https://media.example.com/character.jpg?signature=example"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少网关 API Key，或 API Key 已失效。"
+          },
+          "403": {
+            "description": "当前 API Key、项目或上游渠道没有所需权限。"
+          },
+          "404": {
+            "description": "素材不存在，或当前用户或项目无权访问。"
+          },
+          "429": {
+            "description": "触发网关或上游限流，请稍后再试。"
+          },
+          "502": {
+            "description": "TokenHub 请求失败，或返回了无效的响应。"
+          },
+          "503": {
+            "description": "没有可用的 WAND 渠道，或绑定的 TokenHub 凭证不可用。"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "查询素材状态",
+            "source": "curl -X GET \"$BASE_URL/v1/wand/vega-video-assets/$ASSET_ID\" \\\n  -H \"Authorization: Bearer $API_KEY\""
+          }
+        ]
+      }
+    },
+    "/v1/wand/vega-videos/tasks": {
+      "post": {
+        "summary": "提交 WAND 视频生成任务",
+        "description": "使用网关地址和网关 API Key。cURL 示例中的 BASE_URL 为网关地址（如 https://gateway.example.com），API_KEY 为网关 API Key。\n\n非真人素材依次注册素材、查询至 DONE、提交视频、查询视频结果。真人素材先完成 H5 活体认证，再用认证结果的 group_id 注册素材。\n\n素材须为 DONE。把 asset://<网关素材ID> 放进 content 的媒体 URL 中，并填写对应的 reference 角色。单张参考图用 image_url 和 reference_image。图片、视频、音频参考素材分别最多 9、3、3 个，合计最多 12 个。一次调用中的注册素材须绑定同一 TokenHub 渠道和凭证。\n\n示例中的 ASSET_ID 为素材注册返回的 id。提交返回 201 和视频任务 id，随后调用任务查询接口。已有 /v1/videos 或 /v1/video/generations 客户端可用 JSON metadata.references 引用素材。",
+        "operationId": "createWandVegaVideoTask",
+        "tags": [
+          "视频生成/WAND Vega"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WandVideoRequest"
+              },
+              "example": {
+                "model": "wand-vega-video-1.0-pro",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "画面中的人物缓缓转头看向镜头"
+                  },
+                  {
+                    "type": "image_url",
+                    "image_url": {
+                      "url": "asset://asset-example"
+                    },
+                    "role": "reference_image"
+                  }
+                ],
+                "resolution": "1080P",
+                "ratio": "16:9",
+                "duration": 5
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "任务已进入队列，返回任务 id 和 queued 状态。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WandVideoResult"
+                },
+                "example": {
+                  "id": "task_example",
+                  "model": "wand-vega-video-1.0-pro",
+                  "status": "queued"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "模型、素材角色、参数或素材所属凭证不匹配。"
+          },
+          "401": {
+            "description": "缺少网关 API Key，或 API Key 已失效。"
+          },
+          "403": {
+            "description": "当前 API Key、项目或上游渠道没有所需权限。"
+          },
+          "404": {
+            "description": "素材不存在，或当前用户或项目无权访问。"
+          },
+          "409": {
+            "description": "素材尚未就绪或处理失败，请查询素材状态。"
+          },
+          "429": {
+            "description": "触发网关或上游限流，请稍后再试。"
+          },
+          "503": {
+            "description": "没有可用的 WAND 渠道，或绑定的 TokenHub 凭证不可用。"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "使用已注册的参考图片",
+            "source": "curl -X POST \"$BASE_URL/v1/wand/vega-videos/tasks\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n  \"model\": \"wand-vega-video-1.0-pro\",\n  \"content\": [\n    {\n      \"type\": \"text\",\n      \"text\": \"画面中的人物缓缓转头看向镜头\"\n    },\n    {\n      \"type\": \"image_url\",\n      \"image_url\": {\n        \"url\": \"asset://'\"$ASSET_ID\"'\"\n      },\n      \"role\": \"reference_image\"\n    }\n  ],\n  \"resolution\": \"1080P\",\n  \"ratio\": \"16:9\",\n  \"duration\": 5\n}'"
+          }
+        ]
+      }
+    },
+    "/v1/wand/vega-videos/tasks/{task_id}": {
+      "get": {
+        "summary": "查询 WAND 视频生成任务",
+        "description": "使用网关地址和网关 API Key。cURL 示例中的 BASE_URL 为网关地址（如 https://gateway.example.com），API_KEY 为网关 API Key。\n\n查询和引用时使用创建资源的用户或项目的网关 API Key。\n\nqueued 为排队中，running 为生成中，稍后继续查询。succeeded 时从 content.video_url 获取视频地址。failed 时查看 error。\n\n将示例中的 VIDEO_TASK_ID 设为提交视频时网关返回的 id。",
+        "operationId": "getWandVegaVideoTask",
+        "tags": [
+          "视频生成/WAND Vega"
+        ],
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "description": "提交视频时网关返回的任务 id。",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "task_example"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "返回当前状态。成功时包含 content.video_url，失败时包含 error。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WandVideoResult"
+                },
+                "example": {
+                  "id": "task_example",
+                  "model": "wand-vega-video-1.0-pro",
+                  "status": "succeeded",
+                  "content": {
+                    "video_url": "https://media.example.com/result.mp4"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少网关 API Key，或 API Key 已失效。"
+          },
+          "403": {
+            "description": "当前 API Key、项目或上游渠道没有所需权限。"
+          },
+          "404": {
+            "description": "任务不存在，或当前用户或项目无权访问。"
+          }
+        },
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "查询视频任务",
+            "source": "curl -X GET \"$BASE_URL/v1/wand/vega-videos/tasks/$VIDEO_TASK_ID\" \\\n  -H \"Authorization: Bearer $API_KEY\""
+          }
+        ]
+      }
+    },
     "/v1/video/generations": {
       "post": {
         "summary": "创建视频生成任务",
         "deprecated": false,
-        "description": "提交视频生成任务，支持文生视频和图生视频。\n\n返回任务 ID，可通过 GET 接口查询任务状态。\n",
+        "description": "提交视频生成任务，支持文生视频和图生视频。\n\n返回任务 ID，可通过 GET 接口查询任务状态。\n\n用 WAND Vega Pro 引用素材时，请发送 application/json，把已就绪的网关素材 id 和对应 role 放在 metadata.references 中。使用 references 时不可同时传 image、images 或 input_reference。cURL 示例中的 BASE_URL 为网关地址，API_KEY 为网关 API Key，ASSET_ID 为网关返回的素材 id。",
         "operationId": "createVideoGeneration",
         "tags": [
           "视频生成"
@@ -1179,12 +1675,35 @@
               "schema": {
                 "$ref": "#/components/schemas/VideoRequest"
               },
-              "example": {
-                "model": "kling-v1",
-                "prompt": "宇航员在月球上漫步",
-                "duration": 5,
-                "width": 1280,
-                "height": 720
+              "examples": {
+                "kling": {
+                  "summary": "Kling 文生视频",
+                  "value": {
+                    "model": "kling-v1",
+                    "prompt": "宇航员在月球上漫步",
+                    "duration": 5,
+                    "width": 1280,
+                    "height": 720
+                  }
+                },
+                "wand": {
+                  "summary": "WAND Vega 素材引用",
+                  "value": {
+                    "model": "wand-vega-video-1.0-pro",
+                    "prompt": "画面中的人物缓缓转头看向镜头",
+                    "duration": 5,
+                    "metadata": {
+                      "resolution": "1080P",
+                      "ratio": "16:9",
+                      "references": [
+                        {
+                          "asset_id": "asset-example",
+                          "role": "reference_image"
+                        }
+                      ]
+                    }
+                  }
+                }
               }
             }
           },
@@ -1217,6 +1736,18 @@
         "security": [
           {
             "BearerAuth": []
+          }
+        ],
+        "x-codeSamples": [
+          {
+            "lang": "curl",
+            "label": "Kling 文生视频",
+            "source": "curl -X POST \"$BASE_URL/v1/video/generations\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n  \"model\": \"kling-v1\",\n  \"prompt\": \"宇航员在月球上漫步\",\n  \"duration\": 5,\n  \"width\": 1280,\n  \"height\": 720\n}'"
+          },
+          {
+            "lang": "curl",
+            "label": "WAND Vega 素材引用",
+            "source": "curl -X POST \"$BASE_URL/v1/video/generations\" \\\n  -H \"Authorization: Bearer $API_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n  \"model\": \"wand-vega-video-1.0-pro\",\n  \"prompt\": \"画面中的人物缓缓转头看向镜头\",\n  \"duration\": 5,\n  \"metadata\": {\n    \"resolution\": \"1080P\",\n    \"ratio\": \"16:9\",\n    \"references\": [\n      {\n        \"asset_id\": \"'\"$ASSET_ID\"'\",\n        \"role\": \"reference_image\"\n      }\n    ]\n  }\n}'"
           }
         ]
       }
@@ -4160,6 +4691,425 @@
               },
               "totalTokenCount": {
                 "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "WandLivenessCreateRequest": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "选填。默认使用 wand-vega-video-1.0-pro。可以指定已配置且有权访问的其他 Vega Pro 模型。",
+            "default": "wand-vega-video-1.0-pro"
+          }
+        }
+      },
+      "WandLivenessCreated": {
+        "type": "object",
+        "required": [
+          "token_id",
+          "h5_link"
+        ],
+        "properties": {
+          "token_id": {
+            "type": "string",
+            "description": "网关生成的活体认证 ID，用于查询认证结果。"
+          },
+          "h5_link": {
+            "type": "string",
+            "description": "由需认证的真人打开并完成认证的 H5 链接。",
+            "format": "uri"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "上游返回的请求 ID，用于排查问题。"
+          }
+        }
+      },
+      "WandLivenessStatus": {
+        "type": "object",
+        "required": [
+          "token_id",
+          "status"
+        ],
+        "properties": {
+          "token_id": {
+            "type": "string",
+            "description": "网关生成的活体认证 ID。"
+          },
+          "status": {
+            "type": "string",
+            "description": "WAIT 表示处理中，DONE 表示成功，FAIL 表示失败。",
+            "enum": [
+              "WAIT",
+              "DONE",
+              "FAIL"
+            ]
+          },
+          "group_id": {
+            "type": "string",
+            "description": "认证成功（DONE）后返回的网关分组 ID。真人素材注册时填入此值。"
+          },
+          "message": {
+            "type": "string",
+            "description": "认证失败时的说明。"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "上游返回的请求 ID，用于排查问题。"
+          }
+        }
+      },
+      "WandAssetCreateRequest": {
+        "type": "object",
+        "required": [
+          "action",
+          "url",
+          "asset_type"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "description": "固定填写 create。",
+            "enum": [
+              "create"
+            ],
+            "example": "create"
+          },
+          "url": {
+            "type": "string",
+            "description": "用于注册素材的媒体地址，须为腾讯可访问的 HTTP(S) URL。",
+            "format": "uri",
+            "example": "https://example.com/character.jpg"
+          },
+          "asset_type": {
+            "type": "string",
+            "description": "素材类型，区分大小写。",
+            "enum": [
+              "Image",
+              "Video",
+              "Audio"
+            ],
+            "example": "Image"
+          },
+          "asset_name": {
+            "type": "string",
+            "description": "选填，供调用方区分素材。",
+            "example": "角色参考图"
+          },
+          "group_id": {
+            "type": "string",
+            "description": "真人素材必填，取活体认证 DONE 后返回的 group_id。非真人素材可选填已有的非真人素材分组 ID。"
+          },
+          "is_real_person": {
+            "type": "boolean",
+            "description": "真人素材填写 true。非真人素材填写 false 或省略。",
+            "default": false
+          },
+          "model": {
+            "type": "string",
+            "description": "选填。默认使用 wand-vega-video-1.0-pro。可以指定已配置且有权访问的其他 Vega Pro 模型。用已有 group_id 注册素材并省略 model 时，沿用分组使用的模型。",
+            "default": "wand-vega-video-1.0-pro"
+          }
+        }
+      },
+      "WandAssetCreated": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "网关生成的素材 ID，用于查询和引用。"
+          },
+          "group_id": {
+            "type": "string",
+            "description": "网关返回的素材分组 ID。"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "上游返回的请求 ID，用于排查问题。"
+          }
+        }
+      },
+      "WandAssetStatus": {
+        "type": "object",
+        "required": [
+          "id",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "网关生成的素材 ID。"
+          },
+          "status": {
+            "type": "string",
+            "description": "WAIT 表示处理中，DONE 表示成功，FAIL 表示失败。",
+            "enum": [
+              "WAIT",
+              "DONE",
+              "FAIL"
+            ]
+          },
+          "url": {
+            "type": "string",
+            "description": "素材就绪且上游提供时返回的临时签名预览地址。",
+            "format": "uri"
+          },
+          "group_id": {
+            "type": "string",
+            "description": "网关返回的素材分组 ID。"
+          },
+          "message": {
+            "type": "string",
+            "description": "素材处理失败时的说明。"
+          },
+          "request_id": {
+            "type": "string",
+            "description": "上游返回的请求 ID，用于排查问题。"
+          }
+        }
+      },
+      "WandVideoContent": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "内容类型。至少包含一个非空的 text 项。",
+            "enum": [
+              "text",
+              "image_url",
+              "video_url",
+              "audio_url"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "type 为 text 时必填。"
+          },
+          "image_url": {
+            "type": "object",
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "腾讯可访问的 HTTP(S) URL。素材库引用采用 asset://<网关素材ID>，并填写对应的 reference 角色。",
+                "example": "asset://asset-example"
+              }
+            }
+          },
+          "video_url": {
+            "type": "object",
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "腾讯可访问的 HTTP(S) URL。素材库引用采用 asset://<网关素材ID>，并填写对应的 reference 角色。",
+                "example": "asset://asset-example"
+              }
+            }
+          },
+          "audio_url": {
+            "type": "object",
+            "required": [
+              "url"
+            ],
+            "properties": {
+              "url": {
+                "type": "string",
+                "description": "腾讯可访问的 HTTP(S) URL。素材库引用采用 asset://<网关素材ID>，并填写对应的 reference 角色。",
+                "example": "asset://asset-example"
+              }
+            }
+          },
+          "role": {
+            "type": "string",
+            "description": "媒体项必填，类型须与角色匹配。",
+            "enum": [
+              "first_frame",
+              "last_frame",
+              "reference_image",
+              "reference_video",
+              "reference_audio"
+            ]
+          }
+        }
+      },
+      "WandVideoRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "content"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "Vega 视频模型名称。引用素材库中的素材时需使用 Vega Pro。",
+            "example": "wand-vega-video-1.0-pro"
+          },
+          "content": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "description": "至少一项 type=text。已注册素材使用 asset://<网关素材ID>，图片、视频、音频分别配对 reference_image、reference_video、reference_audio。",
+            "items": {
+              "$ref": "#/components/schemas/WandVideoContent"
+            }
+          },
+          "resolution": {
+            "type": "string",
+            "description": "模型支持的分辨率。Vega Pro 默认 1080P。",
+            "example": "1080P"
+          },
+          "ratio": {
+            "type": "string",
+            "description": "画幅，例如 16:9。素材场景可省略，让上游按素材决定画幅。",
+            "example": "16:9"
+          },
+          "duration": {
+            "type": "integer",
+            "description": "视频时长（秒）。网关接受 4 至 15 秒，默认 5 秒。",
+            "minimum": 4,
+            "maximum": 15,
+            "default": 5
+          }
+        }
+      },
+      "WandVideoResult": {
+        "type": "object",
+        "required": [
+          "id",
+          "model",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "网关生成的视频任务 ID。"
+          },
+          "model": {
+            "type": "string",
+            "description": "任务使用的网关模型名称。"
+          },
+          "status": {
+            "type": "string",
+            "description": "queued 表示排队中，running 表示生成中，succeeded 表示成功，failed 表示失败。",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "content": {
+            "type": "object",
+            "required": [
+              "video_url"
+            ],
+            "properties": {
+              "video_url": {
+                "type": "string",
+                "description": "任务成功时的视频下载地址。",
+                "format": "uri"
+              }
+            }
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "错误码。",
+                "example": "task_failed"
+              },
+              "message": {
+                "type": "string",
+                "description": "任务失败原因。"
+              }
+            }
+          }
+        }
+      },
+      "WandCompatibleVideoRequest": {
+        "type": "object",
+        "required": [
+          "model",
+          "prompt",
+          "metadata"
+        ],
+        "properties": {
+          "model": {
+            "type": "string",
+            "description": "已配置的 WAND Vega Pro 模型。",
+            "example": "wand-vega-video-1.0-pro"
+          },
+          "prompt": {
+            "type": "string",
+            "description": "视频生成提示词。"
+          },
+          "duration": {
+            "type": "integer",
+            "description": "视频时长（秒），例如 5。",
+            "example": 5
+          },
+          "metadata": {
+            "type": "object",
+            "required": [
+              "references"
+            ],
+            "properties": {
+              "references": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 12,
+                "description": "引用已就绪的网关素材。每项填写 asset_id 和匹配素材类型的 role。使用此字段时不可同时提交 image、images 或 input_reference。",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "asset_id",
+                    "role"
+                  ],
+                  "properties": {
+                    "asset_id": {
+                      "type": "string",
+                      "description": "网关素材 ID，填写原值。"
+                    },
+                    "role": {
+                      "type": "string",
+                      "description": "素材用途。",
+                      "enum": [
+                        "reference_image",
+                        "reference_video",
+                        "reference_audio"
+                      ]
+                    }
+                  }
+                }
+              },
+              "resolution": {
+                "type": "string",
+                "description": "输出分辨率。",
+                "example": "1080P"
+              },
+              "ratio": {
+                "type": "string",
+                "description": "画幅。",
+                "example": "16:9"
               }
             }
           }

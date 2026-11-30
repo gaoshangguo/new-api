@@ -1,10 +1,11 @@
 package tencent
 
+import "github.com/QuantumNous/new-api/constant"
+
 // TokenHub WAND 视频协议常量与模型列表。
 // 参考 https://cloud.tencent.com/document/product/1823/135738
 const (
-	ChannelName     = "tokenhub-wand"
-	tokenHubBaseURL = "https://tokenhub.tencentmaas.com"
+	ChannelName = "tokenhub-wand"
 )
 
 // WAND 提交端点（按模型族与能力）。
@@ -36,8 +37,8 @@ const (
 	hunyuanQueryEndpoint      = "/v1/wand/hunyuan-video/tasks"
 
 	// WAND-Vega 视频（Vega-Video-1.0/1.5）。提交返回 201，查询用路径参数。
-	vegaVideoSubmitEndpoint = "/v1/wand/vega-videos/tasks"
-	vegaVideoQueryEndpoint  = "/v1/wand/vega-videos/tasks"
+	vegaVideoSubmitEndpoint = constant.WandTasksPath
+	vegaVideoQueryEndpoint  = constant.WandTasksPath
 )
 
 // MiniMax 分辨率档位（WAND 枚举，大写下标 P）。

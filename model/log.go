@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -537,32 +538,28 @@ func populateLogChannelNames(ctx context.Context, logs []*Log) error {
 	}
 
 	if channelIds.Len() > 0 {
-		var channels []struct {
-			Id   int    `gorm:"column:id"`
-			Name string `gorm:"column:name"`
-		}
+		channelMap := make(map[int]string, channelIds.Len())
 		if common.MemoryCacheEnabled {
 			// Cache get channel
 			for _, channelId := range channelIds.Items() {
 				if cacheChannel, err := CacheGetChannel(channelId); err == nil {
-					channels = append(channels, struct {
-						Id   int    `gorm:"column:id"`
-						Name string `gorm:"column:name"`
-					}{
-						Id:   channelId,
-						Name: cacheChannel.Name,
-					})
+					channelMap[channelId] = cacheChannel.Name
 				}
 			}
 		} else {
-			// Bulk query channels from DB
-			if err := DB.WithContext(ctx).Table("channels").Select("id, name").Where("id IN ?", channelIds.Items()).Find(&channels).Error; err != nil {
-				return err
+			// Bound the number of SQL parameters when an export spans many channels.
+			for ids := range slices.Chunk(channelIds.Items(), 1_000) {
+				var batch []struct {
+					Id   int    `gorm:"column:id"`
+					Name string `gorm:"column:name"`
+				}
+				if err := DB.WithContext(ctx).Table("channels").Select("id, name").Where("id IN ?", ids).Find(&batch).Error; err != nil {
+					return err
+				}
+				for _, channel := range batch {
+					channelMap[channel.Id] = channel.Name
+				}
 			}
-		}
-		channelMap := make(map[int]string, len(channels))
-		for _, channel := range channels {
-			channelMap[channel.Id] = channel.Name
 		}
 		for i := range logs {
 			logs[i].ChannelName = channelMap[logs[i].ChannelId]

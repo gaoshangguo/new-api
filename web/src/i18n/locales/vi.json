@@ -1986,7 +1986,7 @@
     "Explore Models": "Khám phá mô hình",
     "Export": "Xuất",
     "Export consumption": "Xuất chi tiết sử dụng",
-    "Export is limited to 10,000 logs. Please narrow the filters.": "Chỉ được xuất tối đa 10.000 nhật ký. Vui lòng thu hẹp bộ lọc.",
+    "Export is limited to 100,000 logs. Please narrow the filters.": "Chỉ được xuất tối đa 100.000 nhật ký. Vui lòng thu hẹp bộ lọc.",
     "Export ledger": "Xuất sổ cái",
     "Expose ratio API": "Cung cấp API tỷ lệ",
     "Exposes the pricing/models catalog in the top navigation.": "Hiển thị danh mục giá/mô hình trên thanh điều hướng đầu trang.",

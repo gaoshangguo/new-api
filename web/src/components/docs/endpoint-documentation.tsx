@@ -156,6 +156,12 @@ export function EndpointDocumentation({ endpoint }: { endpoint: ApiEndpoint }) {
     )
   }
   const curl = curlParts.join(' \\\n')
+  const documentedSamples = operation['x-codeSamples']?.filter(
+    (sample) => sample.lang === 'curl'
+  )
+  const curlSamples = documentedSamples?.length
+    ? documentedSamples
+    : [{ label: undefined, source: curl }]
 
   return (
     <div className='flex flex-col gap-8'>
@@ -259,12 +265,21 @@ export function EndpointDocumentation({ endpoint }: { endpoint: ApiEndpoint }) {
       {/* cURL example */}
       <section className='flex flex-col gap-3'>
         <h2 className='scroll-m-20 text-xl font-semibold tracking-tight'>cURL</h2>
-        <div className='relative overflow-hidden rounded-lg border bg-muted/40'>
-          <div className='absolute top-2 right-2'>
-            <CopyButton value={curl} />
-          </div>
-          <pre className='overflow-x-auto p-4 text-[13px] leading-6'><code>{curl}</code></pre>
-        </div>
+        {curlSamples.map((sample) => (
+          <figure key={sample.source} aria-label={sample.label} className='min-w-0'>
+            {sample.label ? (
+              <figcaption className='mb-2 text-sm font-medium'>{sample.label}</figcaption>
+            ) : null}
+            <div className='relative overflow-hidden rounded-lg border bg-muted/40'>
+              <div className='absolute top-2 right-2'>
+                <CopyButton value={sample.source} />
+              </div>
+              <pre className='overflow-x-auto p-4 pr-12 text-[13px] leading-6'>
+                <code>{sample.source}</code>
+              </pre>
+            </div>
+          </figure>
+        ))}
       </section>
     </div>
   )

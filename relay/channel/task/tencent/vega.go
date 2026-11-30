@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/dto"
 	"github.com/QuantumNous/new-api/model"
 	relaycommon "github.com/QuantumNous/new-api/relay/common"
 )
@@ -31,34 +32,29 @@ func (f *vegaFamily) queryEndpoint(_ string) string {
 // 提交请求
 // ---------------------------------------------------------------------------
 
-type vegaMediaURL struct {
-	URL string `json:"url"`
-}
+type vegaMediaURL = dto.WandMediaURL
+type vegaContentItem = dto.WandVideoContent
+type vegaVideoRequest = dto.WandVideoRequest
 
-type vegaContentItem struct {
-	Type     string        `json:"type"`
-	Text     string        `json:"text,omitempty"`
-	ImageURL *vegaMediaURL `json:"image_url,omitempty"`
-	Role     string        `json:"role,omitempty"`
-}
-
-type vegaVideoRequest struct {
-	Model      string            `json:"model"`
-	Content    []vegaContentItem `json:"content"`
-	Resolution string            `json:"resolution,omitempty"`
-	Ratio      string            `json:"ratio,omitempty"`
-	Duration   *int              `json:"duration,omitempty"`
+func validateVegaDuration(duration int) error {
+	if duration < 4 || duration > 15 {
+		return fmt.Errorf("duration must be between 4 and 15 seconds")
+	}
+	return nil
 }
 
 func (f *vegaFamily) buildSubmitBody(req relaycommon.TaskSubmitReq, info *relaycommon.RelayInfo) (any, error) {
 	duration := resolveDurationSeconds(req, f.defaultDuration())
-	if duration < 4 || duration > 15 {
-		return nil, fmt.Errorf("duration must be between 4 and 15 seconds")
+	if err := validateVegaDuration(duration); err != nil {
+		return nil, err
 	}
 
-	content := make([]vegaContentItem, 0, 1+len(req.Images))
-	content = append(content, vegaContentItem{Type: "text", Text: req.Prompt})
-	content = append(content, buildVegaImageContent(req.Images)...)
+	content := req.WandContent
+	if len(content) == 0 {
+		content = make([]vegaContentItem, 0, 1+len(req.Images))
+		content = append(content, vegaContentItem{Type: "text", Text: req.Prompt})
+		content = append(content, buildVegaImageContent(req.Images)...)
+	}
 
 	payload := &vegaVideoRequest{
 		Model:      info.UpstreamModelName,
@@ -67,7 +63,14 @@ func (f *vegaFamily) buildSubmitBody(req relaycommon.TaskSubmitReq, info *relayc
 		Duration:   &duration,
 	}
 	// 文生视频可指定画幅；首尾帧/参考图场景由素材决定画幅，仅在显式传参时发送。
-	if len(req.Images) == 0 {
+	hasMedia := false
+	for _, item := range content {
+		if item.Type != "text" {
+			hasMedia = true
+			break
+		}
+	}
+	if !hasMedia {
 		payload.Ratio = aspectRatioFromRequest(req, "16:9")
 	} else if ratio := aspectRatioFromRequest(req, ""); ratio != "" {
 		payload.Ratio = ratio

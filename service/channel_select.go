@@ -95,6 +95,14 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 	if aliasChannelIDs, err := aliasChannelAllowlist(param.Ctx); err == nil {
 		allowedChannelIDs = mergeChannelAllowlists(allowedChannelIDs, aliasChannelIDs)
 	}
+	if wand := GetWandRoute(param.Ctx); wand != nil {
+		allowedChannelIDs = make(map[int]struct{})
+		for id := range wand.AllowedChannels {
+			if WandChannelAllowed(param.Ctx, id) {
+				allowedChannelIDs[id] = struct{}{}
+			}
+		}
+	}
 	// P0-14 地区维度：请求可经 X-API-Region 指定渠道地区。
 	requestRegion := common.GetContextKeyString(param.Ctx, constant.ContextKeyRequestRegion)
 

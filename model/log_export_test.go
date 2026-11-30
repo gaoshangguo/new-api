@@ -106,17 +106,22 @@ func TestUsageLogExportEnforcesOwnerAndRedactsAdminDetails(t *testing.T) {
 
 func TestUsageLogExportRejectsOverLimitWithoutPartialData(t *testing.T) {
 	db := setupLogExportDB(t)
-	seed := make([]Log, MaxUsageLogExportRows+1)
+	const rowLimit = 100_000
+	require.NoError(t, db.Create(&Channel{Id: rowLimit, Name: "primary"}).Error)
+	seed := make([]Log, rowLimit+1)
 	for i := range seed {
 		seed[i].UserId = 1
+		seed[i].ChannelId = i + 1
 	}
 	require.NoError(t, db.CreateInBatches(&seed, 100).Error)
-	_, err := GetLogsForExport(context.Background(), LogFilter{})
-	assert.ErrorIs(t, err, ErrUsageLogExportLimit)
-	require.NoError(t, db.Delete(&seed[len(seed)-1]).Error)
 	logs, err := GetLogsForExport(context.Background(), LogFilter{})
+	assert.ErrorIs(t, err, ErrUsageLogExportLimit)
+	assert.Nil(t, logs)
+	require.NoError(t, db.Delete(&seed[len(seed)-1]).Error)
+	logs, err = GetLogsForExport(context.Background(), LogFilter{})
 	require.NoError(t, err)
-	assert.Len(t, logs, MaxUsageLogExportRows)
+	require.Len(t, logs, rowLimit)
+	assert.Equal(t, "primary", logs[0].ChannelName)
 }
 
 func TestUsageLogExportRejectsOversizedPayload(t *testing.T) {

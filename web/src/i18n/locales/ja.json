@@ -1986,7 +1986,7 @@
     "Explore Models": "モデルを見る",
     "Export": "エクスポート",
     "Export consumption": "利用明細をエクスポート",
-    "Export is limited to 10,000 logs. Please narrow the filters.": "一度にエクスポートできるログは10,000件までです。条件を絞り込んでください。",
+    "Export is limited to 100,000 logs. Please narrow the filters.": "一度にエクスポートできるログは100,000件までです。条件を絞り込んでください。",
     "Export ledger": "台帳をエクスポート",
     "Expose ratio API": "倍率APIを公開",
     "Exposes the pricing/models catalog in the top navigation.": "価格/モデルカタログをトップナビゲーションに表示します。",

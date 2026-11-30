@@ -221,7 +221,7 @@ describe('usage log Excel export', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export' }))
     expect(
       await screen.findByText(
-        'Export is limited to 10,000 logs. Please narrow the filters.'
+        'Export is limited to 100,000 logs. Please narrow the filters.'
       )
     ).toBeVisible()
     expect(URL.createObjectURL).not.toHaveBeenCalled()

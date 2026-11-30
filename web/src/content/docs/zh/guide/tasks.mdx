@@ -21,3 +21,47 @@
 ## 任务状态查询
 
 异步任务提交后，客户端可通过轮询接口查询任务状态和获取结果。具体接口见 API 参考。
+
+## WAND Vega 素材生视频
+
+以下接口均使用网关 API Key，通过 `Authorization: Bearer <API_KEY>` 鉴权。渠道需开通 TokenHub 素材库和 Vega Pro 权限。素材接口默认按 `wand-vega-video-1.0-pro` 选渠道，创建素材或活体认证时可传 `model` 使用已配置的其他 Vega Pro 模型。
+
+### 注册和查询素材
+
+真人素材先调用 `POST /v1/wand/vega-video-liveness`，请求体为 `{}`。打开返回的 `h5_link` 完成验证，调用 `GET /v1/wand/vega-video-liveness/{token_id}`。状态为 `DONE` 时取得 `group_id`。
+
+真人和非真人素材均通过 `POST /v1/wand/vega-video-assets` 注册。`url` 是腾讯可访问的 HTTP 或 HTTPS 媒体地址，`asset_type` 支持 `Image`、`Video`、`Audio`。真人素材需要在以下示例中另外传入 `"is_real_person": true` 和认证返回的 `"group_id"`。
+
+```json
+{
+  "action": "create",
+  "url": "https://example.com/character.jpg",
+  "asset_type": "Image",
+  "asset_name": "角色参考图"
+}
+```
+
+创建返回 `201` 和素材 `id`。调用 `GET /v1/wand/vega-video-assets/{id}`，查询到 `DONE` 后即可引用。`WAIT` 表示处理中，`FAIL` 表示处理失败。素材 ID 与认证分组归创建用户或项目所有。同一视频中的素材须使用同一 TokenHub 渠道和凭证。
+
+### 引用素材生成视频
+
+调用 `POST /v1/wand/vega-videos/tasks`，在 `content` 中用 `asset://<素材id>` 引用已注册的素材。
+
+```json
+{
+  "model": "wand-vega-video-1.0-pro",
+  "content": [
+    { "type": "text", "text": "画面中的人物缓缓转头看向镜头" },
+    {
+      "type": "image_url",
+      "image_url": { "url": "asset://<素材id>" },
+      "role": "reference_image"
+    }
+  ],
+  "resolution": "1080P",
+  "ratio": "16:9",
+  "duration": 5
+}
+```
+
+提交返回 `201` 和任务 `id`。通过 `GET /v1/wand/vega-videos/tasks/{id}` 查询，状态为 `succeeded` 时从 `content.video_url` 获取结果。已有 `/v1/videos` 客户端也可在普通 `prompt` 请求中加入 `"metadata": { "references": [{ "asset_id": "<素材id>", "role": "reference_image" }] }`。

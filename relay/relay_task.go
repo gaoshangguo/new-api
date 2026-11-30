@@ -63,7 +63,7 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 	if err != nil {
 		return service.TaskErrorWrapper(err, "get_origin_task_failed", http.StatusInternalServerError)
 	}
-	if !exist {
+	if !exist || !service.CanAccessWandTask(c, originTask) {
 		return service.TaskErrorWrapperLocal(errors.New("task_origin_not_exist"), "task_not_exist", http.StatusBadRequest)
 	}
 
@@ -193,6 +193,14 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 	info.UpstreamModelName = modelName
 	if err := helper.ModelMappedHelper(c, info, nil); err != nil {
 		return nil, service.TaskErrorWrapperLocal(err, "model_mapping_failed", http.StatusBadRequest)
+	}
+	if wand := service.GetWandRoute(c); wand != nil {
+		if info.ChannelType != constant.ChannelTypeTencent || !dto.IsWandVegaModel(info.UpstreamModelName) {
+			return nil, service.TaskErrorWrapperLocal(errors.New("a WAND Vega video model is required"), "invalid_model", http.StatusBadRequest)
+		}
+		if wand.Binding != nil && !dto.IsWandVegaProModel(info.UpstreamModelName) {
+			return nil, service.TaskErrorWrapperLocal(errors.New("WAND asset references require a Vega Pro model"), "invalid_model", http.StatusBadRequest)
+		}
 	}
 
 	// 3. 预生成公开 task ID（仅首次）
@@ -381,7 +389,9 @@ func sunoFetchRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *dto.Ta
 			return
 		}
 		for _, task := range taskModels {
-			tasks = append(tasks, TaskModel2Dto(task))
+			if service.CanAccessWandTask(c, task) {
+				tasks = append(tasks, TaskModel2Dto(task))
+			}
 		}
 	} else {
 		tasks = make([]any, 0)
@@ -402,7 +412,7 @@ func sunoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *dt
 		taskResp = service.TaskErrorWrapper(err, "get_task_failed", http.StatusInternalServerError)
 		return
 	}
-	if !exist {
+	if !exist || !service.CanAccessWandTask(c, originTask) {
 		taskResp = service.TaskErrorWrapperLocal(errors.New("task_not_exist"), "task_not_exist", http.StatusBadRequest)
 		return
 	}
@@ -426,8 +436,32 @@ func videoFetchByIDRespBodyBuilder(c *gin.Context) (respBody []byte, taskResp *d
 		taskResp = service.TaskErrorWrapper(err, "get_task_failed", http.StatusInternalServerError)
 		return
 	}
-	if !exist {
-		taskResp = service.TaskErrorWrapperLocal(errors.New("task_not_exist"), "task_not_exist", http.StatusBadRequest)
+	isWandAPI := c.FullPath() == constant.WandTasksPath+"/:task_id"
+	if !exist || !service.CanAccessWandTask(c, originTask) || (isWandAPI && originTask.PrivateData.WandBinding == nil) {
+		status := http.StatusBadRequest
+		if isWandAPI {
+			status = http.StatusNotFound
+		}
+		taskResp = service.TaskErrorWrapperLocal(errors.New("task_not_exist"), "task_not_exist", status)
+		return
+	}
+	if isWandAPI {
+		c.Header("Cache-Control", "no-store")
+		result := dto.WandVideoResult{ID: originTask.TaskID, Model: originTask.Properties.OriginModelName, Status: "queued"}
+		switch originTask.Status {
+		case model.TaskStatusInProgress:
+			result.Status = "running"
+		case model.TaskStatusSuccess:
+			result.Status = "succeeded"
+			result.Content = &dto.WandVideoResultContent{VideoURL: originTask.GetResultURL()}
+		case model.TaskStatusFailure:
+			result.Status = "failed"
+			result.Error = &dto.WandVideoError{Code: "task_failed", Message: originTask.FailReason}
+		}
+		respBody, err = common.Marshal(result)
+		if err != nil {
+			taskResp = service.TaskErrorWrapper(err, "marshal_response_failed", http.StatusInternalServerError)
+		}
 		return
 	}
 

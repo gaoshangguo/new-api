@@ -69,6 +69,7 @@ export interface OpenApiOperation {
     { description?: string; content?: Record<string, { schema?: OpenApiSchema }> }
   >
   security?: Array<Record<string, string[]>>
+  'x-codeSamples'?: Array<{ lang: string; label?: string; source: string }>
 }
 
 export interface OpenApiPathItem {

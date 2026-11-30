@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -44,21 +45,60 @@ type TaskAdaptor struct {
 
 func (a *TaskAdaptor) Init(info *relaycommon.RelayInfo) {
 	a.ChannelType = info.ChannelType
-	a.baseURL = info.ChannelBaseUrl
-	if a.baseURL == "" || a.baseURL == constant.ChannelBaseURLs[constant.ChannelTypeTencent] {
-		// TokenHub key 走 OpenAI 兼容网关，默认 base URL 指向 TokenHub。
-		a.baseURL = tokenHubBaseURL
-	}
+	a.baseURL = model.WandBaseURL(info.ChannelBaseUrl)
 	a.apiKey = info.ApiKey
 }
 
 func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycommon.RelayInfo) (taskErr *taskdto.TaskError) {
-	if taskErr = relaycommon.ValidateMultipartDirect(c, info); taskErr != nil {
+	route := service.GetWandRoute(c)
+	var req relaycommon.TaskSubmitReq
+	if route != nil && route.NativeVideo != nil {
+		input := route.NativeVideo
+		var prompts []string
+		for _, item := range route.Content {
+			if item.Type == "text" {
+				prompts = append(prompts, item.Text)
+			}
+		}
+		req = relaycommon.TaskSubmitReq{
+			Model: input.Model, Prompt: strings.Join(prompts, "\n"), Size: input.Resolution, WandContent: route.Content,
+			Metadata: map[string]any{"resolution": input.Resolution, "ratio": input.Ratio},
+		}
+		if input.Duration != nil {
+			if err := validateVegaDuration(*input.Duration); err != nil {
+				return service.TaskErrorWrapperLocal(err, "invalid_duration", http.StatusBadRequest)
+			}
+			req.Duration = *input.Duration
+		}
+	} else {
+		if err := common.UnmarshalBodyReusable(c, &req); err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_json", http.StatusBadRequest)
+		}
+		if route != nil && len(route.Content) > 0 {
+			if req.Image != "" || req.InputReference != "" || len(req.Images) > 0 {
+				return service.TaskErrorWrapperLocal(errors.New("metadata.references cannot be combined with image inputs"), "invalid_references", http.StatusBadRequest)
+			}
+			req.WandContent = append([]taskdto.WandVideoContent{{Type: "text", Text: req.Prompt}}, route.Content...)
+		}
+	}
+	if taskErr = relaycommon.ValidateVideoTaskRequest(c, info, req); taskErr != nil {
 		return taskErr
 	}
-	if req, err := relaycommon.GetTaskRequest(c); err == nil {
-		a.req = &req
+	normalized, err := relaycommon.GetTaskRequest(c)
+	if err != nil {
+		return service.TaskErrorWrapperLocal(err, "invalid_request", http.StatusBadRequest)
 	}
+	if route != nil {
+		if err := validateVegaDuration(resolveDurationSeconds(normalized, (&vegaFamily{}).defaultDuration())); err != nil {
+			return service.TaskErrorWrapperLocal(err, "invalid_duration", http.StatusBadRequest)
+		}
+	}
+	for _, image := range normalized.Images {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(image)), "asset:") {
+			return service.TaskErrorWrapperLocal(errors.New("use metadata.references or the native WAND content field for registered assets"), "invalid_references", http.StatusBadRequest)
+		}
+	}
+	a.req = &normalized
 	return nil
 }
 
@@ -76,8 +116,19 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	ratios := map[string]float64{
 		"seconds": float64(resolveDurationSeconds(req, fallbackSeconds)),
 	}
-	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModePerDuration {
-		size := req.Size
+	billingMode := billing_setting.GetBillingMode(info.OriginModelName)
+	size := req.Size
+	if len(req.WandContent) > 0 {
+		// Price the resolution sent to Vega, including the model's default.
+		size = vegaResolution(req, info.UpstreamModelName)
+		if billingMode == billing_setting.BillingModeVideoToken {
+			req.Size = size
+			req.Metadata = map[string]any{"resolution": size}
+			spec := relaycommon.ResolveVideoBillingSpec(req)
+			info.VideoBillingSpec = &spec
+		}
+	}
+	if billingMode == billing_setting.BillingModePerDuration {
 		if size == "" {
 			size = "720x1280"
 		}
@@ -161,6 +212,9 @@ func (a *TaskAdaptor) DoResponse(c *gin.Context, resp *http.Response, info *rela
 		taskErr = service.TaskErrorWrapper(err, "submit_failed", http.StatusBadRequest)
 		return
 	}
+	if c.FullPath() == constant.WandTasksPath {
+		return upstreamID, responseBody, nil
+	}
 
 	ov := dto.NewOpenAIVideo()
 	ov.ID = info.PublicTaskID
@@ -186,14 +240,14 @@ func (a *TaskAdaptor) FetchTask(baseUrl, key string, body map[string]any, proxy 
 	if taskID == "" {
 		return nil, fmt.Errorf("invalid task_id")
 	}
-	model, _ := body["model"].(string)
+	modelName, _ := body["model"].(string)
 
-	family := familyForModel(model)
+	family := familyForModel(modelName)
 	if family == nil {
-		return nil, fmt.Errorf("unsupported wand model: %s", model)
+		return nil, fmt.Errorf("unsupported wand model: %s", modelName)
 	}
 
-	uri := fmt.Sprintf("%s%s/%s", baseUrl, family.queryEndpoint(model), taskID)
+	uri := fmt.Sprintf("%s%s/%s", model.WandBaseURL(baseUrl), family.queryEndpoint(modelName), taskID)
 	req, err := http.NewRequest(http.MethodGet, uri, nil)
 	if err != nil {
 		return nil, err

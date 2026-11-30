@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 const serverErrorMessageKeys = {
   LOG_EXPORT_INVALID_FILTER: 'Invalid log export filters.',
   LOG_EXPORT_LIMIT:
-    'Export is limited to 10,000 logs. Please narrow the filters.',
+    'Export is limited to 100,000 logs. Please narrow the filters.',
   LOG_EXPORT_SIZE: 'Log export is too large. Please narrow the filters.',
   LOG_EXPORT_FAILED:
     'Log export failed. Please narrow the filters or try again.',

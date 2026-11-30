@@ -21,7 +21,7 @@ For commercial licensing, please contact support@quantumnous.com
 export const STATIC_I18N_KEYS = [
   // Usage log export errors from backend error codes
   'Invalid log export filters.',
-  'Export is limited to 10,000 logs. Please narrow the filters.',
+  'Export is limited to 100,000 logs. Please narrow the filters.',
   'Log export is too large. Please narrow the filters.',
   'Log export failed. Please narrow the filters or try again.',
   'Log export is busy. Please try again later.',

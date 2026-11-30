@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
@@ -63,10 +64,10 @@ func (filter LogFilter) query(tx *gorm.DB) (*gorm.DB, error) {
 	return tx, nil
 }
 
-const MaxUsageLogExportRows = 10000
+const MaxUsageLogExportRows = 100_000
 const maxUsageLogExportBytes = 20 * 1024 * 1024
 
-var ErrUsageLogExportLimit = errors.New("too many logs to export; narrow the filters (maximum 10000 rows)")
+var ErrUsageLogExportLimit = fmt.Errorf("too many logs to export; narrow the filters (maximum %d rows)", MaxUsageLogExportRows)
 var ErrUsageLogExportSize = errors.New("log export is too large; narrow the filters (maximum 20 MiB of text)")
 
 // GetLogsForExport uses one bounded query, not offset pagination or a full count.

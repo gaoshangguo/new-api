@@ -473,6 +473,13 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if privateData.Key != "" {
 		key = privateData.Key
 	}
+	if privateData.WandBinding != nil {
+		boundKey, _, err := privateData.WandBinding.ResolveKey(ch)
+		if err != nil {
+			return err
+		}
+		key = boundKey
+	}
 	resp, err := adaptor.FetchTask(baseURL, key, map[string]any{
 		"task_id": task.GetUpstreamTaskID(),
 		"action":  task.Action,

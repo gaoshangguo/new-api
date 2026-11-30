@@ -741,6 +741,11 @@ func RelayTask(c *gin.Context) {
 		service.LogTaskConsumption(c, relayInfo)
 
 		task := model.InitTask(result.Platform, relayInfo)
+		if service.GetWandRoute(c) != nil {
+			binding := model.NewWandBinding(relayInfo.ChannelId, relayInfo.ChannelBaseUrl, relayInfo.ApiKey)
+			task.PrivateData.WandBinding = &binding
+			task.PrivateData.WandProjectID = service.WandRequestOwner(c).ProjectID
+		}
 		task.PrivateData.UpstreamTaskID = result.UpstreamTaskID
 		task.PrivateData.BillingSource = relayInfo.BillingSource
 		task.PrivateData.SubscriptionId = relayInfo.SubscriptionId
@@ -773,6 +778,11 @@ func RelayTask(c *gin.Context) {
 		task.Action = relayInfo.Action
 		if insertErr := task.Insert(); insertErr != nil {
 			common.SysError("insert task error: " + insertErr.Error())
+			if c.FullPath() == constant.WandTasksPath {
+				respondTaskError(c, service.TaskErrorWrapperLocal(errors.New("could not save the Wand video task"), "insert_task_failed", http.StatusInternalServerError))
+			}
+		} else if c.FullPath() == constant.WandTasksPath {
+			c.JSON(http.StatusCreated, taskdto.WandVideoResult{ID: task.TaskID, Model: relayInfo.OriginModelName, Status: "queued"})
 		}
 	}
 
