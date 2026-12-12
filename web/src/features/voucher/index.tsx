@@ -66,42 +66,48 @@ export function VoucherFinancePage() {
   const companies = companiesQuery.data ?? []
 
   return (
-    <SectionPageLayout>
-      <SectionPageLayout.Title>
-        {t('Rebate vouchers')}
-      </SectionPageLayout.Title>
-      <SectionPageLayout.Actions>
-        {canCreate ? (
-          <Button size='sm' onClick={() => setCreateOpen(true)}>
-            <Plus className='size-4' />
-            {t('Create voucher grant')}
-          </Button>
-        ) : null}
-      </SectionPageLayout.Actions>
-      <SectionPageLayout.Content>
-        <Tabs defaultValue='grants'>
-          <TabsList>
-            <TabsTrigger value='grants'>{t('Grant approvals')}</TabsTrigger>
-            <TabsTrigger value='vouchers'>{t('Customer vouchers')}</TabsTrigger>
-            <TabsTrigger value='statements'>
-              {t('Billing statements')}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value='grants'>
-            <VoucherGrantQueue canApprove={canApprove} />
-          </TabsContent>
-          <TabsContent value='vouchers'>
-            <VoucherListPanel canRevoke={canRevoke} />
-          </TabsContent>
-          <TabsContent value='statements'>
-            <StatementPanel
-              companies={companies}
-              canGenerate={canCreate}
-              canConfirm={canApprove}
-            />
-          </TabsContent>
-        </Tabs>
-      </SectionPageLayout.Content>
+    <>
+      <SectionPageLayout>
+        <SectionPageLayout.Title>
+          {t('Rebate vouchers')}
+        </SectionPageLayout.Title>
+        <SectionPageLayout.Actions>
+          {canCreate ? (
+            <Button size='sm' onClick={() => setCreateOpen(true)}>
+              <Plus className='size-4' />
+              {t('Create voucher grant')}
+            </Button>
+          ) : null}
+        </SectionPageLayout.Actions>
+        <SectionPageLayout.Content>
+          <Tabs defaultValue='grants'>
+            <TabsList>
+              <TabsTrigger value='grants'>{t('Grant approvals')}</TabsTrigger>
+              <TabsTrigger value='vouchers'>
+                {t('Customer vouchers')}
+              </TabsTrigger>
+              <TabsTrigger value='statements'>
+                {t('Billing statements')}
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value='grants'>
+              <VoucherGrantQueue canApprove={canApprove} />
+            </TabsContent>
+            <TabsContent value='vouchers'>
+              <VoucherListPanel canRevoke={canRevoke} />
+            </TabsContent>
+            <TabsContent value='statements'>
+              <StatementPanel
+                companies={companies}
+                canGenerate={canCreate}
+                canConfirm={canApprove}
+              />
+            </TabsContent>
+          </Tabs>
+        </SectionPageLayout.Content>
+      </SectionPageLayout>
+      {/* SectionPageLayout renders only its four slots and drops anything else,
+          so dialogs must live outside it or they never mount. */}
       <VoucherGrantDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
@@ -112,6 +118,6 @@ export function VoucherFinancePage() {
           })
         }}
       />
-    </SectionPageLayout>
+    </>
   )
 }

@@ -57,40 +57,44 @@ export function FinanceManualCreditsPage() {
   const canEscalate = currentUser?.role === USER_ROLE.ROOT
 
   return (
-    <SectionPageLayout fixedContent>
-      <SectionPageLayout.Title>
-        {t('Balance adjustments')}
-      </SectionPageLayout.Title>
-      <SectionPageLayout.Actions>
-        <Button
-          size='sm'
-          variant='outline'
-          onClick={() => setIsLedgerExportOpen(true)}
-        >
-          <Download className='size-4' />
-          {t('Export ledger')}
-        </Button>
-        <Button
-          size='sm'
-          variant='outline'
-          onClick={() => setIsConsumptionExportOpen(true)}
-        >
-          <FileDown className='size-4' />
-          {t('Export consumption')}
-        </Button>
-        {canCreate ? (
-          <Button size='sm' onClick={() => setIsCreateDialogOpen(true)}>
-            <Plus className='size-4' />
-            {t('Create balance adjustment')}
+    <>
+      <SectionPageLayout fixedContent>
+        <SectionPageLayout.Title>
+          {t('Balance adjustments')}
+        </SectionPageLayout.Title>
+        <SectionPageLayout.Actions>
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => setIsLedgerExportOpen(true)}
+          >
+            <Download className='size-4' />
+            {t('Export ledger')}
           </Button>
-        ) : null}
-      </SectionPageLayout.Actions>
-      <SectionPageLayout.Content>
-        <ManualCreditQueue
-          canApprove={canApprove}
-          canEscalate={canEscalate}
-        />
-      </SectionPageLayout.Content>
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => setIsConsumptionExportOpen(true)}
+          >
+            <FileDown className='size-4' />
+            {t('Export consumption')}
+          </Button>
+          {canCreate ? (
+            <Button size='sm' onClick={() => setIsCreateDialogOpen(true)}>
+              <Plus className='size-4' />
+              {t('Create balance adjustment')}
+            </Button>
+          ) : null}
+        </SectionPageLayout.Actions>
+        <SectionPageLayout.Content>
+          <ManualCreditQueue
+            canApprove={canApprove}
+            canEscalate={canEscalate}
+          />
+        </SectionPageLayout.Content>
+      </SectionPageLayout>
+      {/* SectionPageLayout renders only its four slots and drops anything else,
+          so dialogs must live outside it or they never mount. */}
       <ManualCreditRequestDialog
         open={isCreateDialogOpen}
         onOpenChange={setIsCreateDialogOpen}
@@ -110,6 +114,6 @@ export function FinanceManualCreditsPage() {
         onOpenChange={setIsConsumptionExportOpen}
         report='consumption'
       />
-    </SectionPageLayout>
+    </>
   )
 }
