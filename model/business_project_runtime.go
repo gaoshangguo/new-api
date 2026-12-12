@@ -660,9 +660,11 @@ func settleBusinessProjectBudgetReservationInTx(tx *gorm.DB, projectID int, toke
 
 func businessProjectBudgetUsage(db *gorm.DB, projectID int) (int64, int64, bool, error) {
 	var used int64
+	// Project budget is a cash budget: voucher-covered usage is a rebate the
+	// platform already paid for, so it must not consume the customer's cap.
 	if err := db.Model(&BusinessConsumption{}).
 		Where("project_id = ?", projectID).
-		Select("COALESCE(SUM(quota), 0)").
+		Select("COALESCE(SUM(paid_quota), 0)").
 		Scan(&used).Error; err != nil {
 		return 0, 0, false, err
 	}

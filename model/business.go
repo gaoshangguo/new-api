@@ -454,17 +454,42 @@ func CreateCompany(company *Company, actor BusinessActor) error {
 // the same transaction as the enterprise profile, so a new customer never has
 // a company without its promised sales owner.
 func CreateCompanyWithSalesAssignment(company *Company, salesUserID int, reason string, actor BusinessActor) error {
+	return CreateCompanyWithRoster(company, salesUserID, reason, nil, actor)
+}
+
+// CreateCompanyWithRoster creates the enterprise, its optional sales ownership
+// and its initial member roster in one transaction. A partially provisioned
+// customer (company without its promised members or sales owner) would need
+// manual repair, so every step commits or rolls back together.
+func CreateCompanyWithRoster(company *Company, salesUserID int, assignmentReason string, memberUserIDs []int, actor BusinessActor) error {
 	company.Name = strings.TrimSpace(company.Name)
-	reason = strings.TrimSpace(reason)
-	if company.Name == "" || company.OwnerUserId <= 0 || salesUserID <= 0 || reason == "" {
-		return errors.New("company, sales user, and assignment reason are required")
+	assignmentReason = strings.TrimSpace(assignmentReason)
+	if company.Name == "" || company.OwnerUserId <= 0 {
+		return errors.New("company name and owner are required")
+	}
+	if salesUserID > 0 && assignmentReason == "" {
+		return errors.New("customer assignment reason is required")
+	}
+	members, err := normalizeCompanyMemberIDs(memberUserIDs)
+	if err != nil {
+		return err
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		if err := createCompanyInTx(tx, company, actor); err != nil {
 			return err
 		}
-		_, err := assignCustomerInTx(tx, company.Id, salesUserID, reason, actor)
-		return err
+		if salesUserID > 0 {
+			if _, err := assignCustomerInTx(tx, company.Id, salesUserID, assignmentReason, actor); err != nil {
+				return err
+			}
+		}
+		if len(members) == 0 {
+			return nil
+		}
+		if err := replaceCompanyMembersInTx(tx, company, members, actor.UserId); err != nil {
+			return err
+		}
+		return createBusinessAuditEvent(tx, actor, "company.members.update", "company", company.Id, "initial member selection on company creation", nil, members)
 	})
 }
 
@@ -482,6 +507,16 @@ func createCompanyInTx(tx *gorm.DB, company *Company, actor BusinessActor) error
 	}
 	if existingCount > 0 {
 		return ErrCompanyOwnerAlreadyBound
+	}
+	// The one-enterprise-per-account rule applies to roster membership as well,
+	// otherwise an account could be a member of one company and the owner of
+	// another while sharing the same wallet.
+	var membershipCount int64
+	if err := tx.Model(&CompanyMember{}).Where("user_id = ?", company.OwnerUserId).Count(&membershipCount).Error; err != nil {
+		return err
+	}
+	if membershipCount > 0 {
+		return errors.New("account already belongs to another enterprise")
 	}
 	if err := tx.Create(company).Error; err != nil {
 		return err
@@ -1497,9 +1532,14 @@ type BusinessProjectSummary struct {
 	Balance       int             `json:"balance"`
 	TokenCount    int64           `json:"token_count"`
 	ConsumedQuota int64           `json:"consumed_quota"`
-	RequestCount  int64           `json:"request_count"`
-	ErrorCount    int64           `json:"error_count"`
-	Alerts        []string        `json:"alerts"`
+	// VoucherQuota is usage covered by rebate vouchers; PaidQuota is the cash
+	// charge (ConsumedQuota - VoucherQuota) and is the figure that counts toward
+	// the project budget and customer settlement.
+	VoucherQuota int64    `json:"voucher_quota"`
+	PaidQuota    int64    `json:"paid_quota"`
+	RequestCount int64    `json:"request_count"`
+	ErrorCount   int64    `json:"error_count"`
+	Alerts       []string `json:"alerts"`
 }
 
 type BusinessUsageLog struct {
@@ -1527,7 +1567,10 @@ type BusinessOperationsOverview struct {
 	RequestCount           int64 `json:"request_count"`
 	ErrorCount             int64 `json:"error_count"`
 	ConsumedQuota          int64 `json:"consumed_quota"`
-	// P0-27 经营指标：收入=窗口消费，成本=收入×成本系数（operations.cost_ratio，默认 0.6），毛利=收入-成本。
+	// VoucherQuota is usage paid with rebate vouchers. RevenueQuota excludes it.
+	VoucherQuota int64 `json:"voucher_quota"`
+	// P0-27 经营指标：收入=现金部分（不含券），成本=总用量×成本系数
+	// （operations.cost_ratio，默认 0.6），毛利=收入-成本。券消耗仍产生上游成本。
 	CostRatio            float64             `json:"cost_ratio"`
 	RevenueQuota         int64               `json:"revenue_quota"`
 	CostQuota            int64               `json:"cost_quota"`
@@ -1701,12 +1744,18 @@ func GetBusinessProjectSummary(projectID int, startTimestamp, endTimestamp int64
 		return nil, err
 	}
 	var consumptionResult struct {
-		Quota int64
+		Quota        int64
+		VoucherQuota int64
+		PaidQuota    int64
 	}
-	if err := consumptionQuery.Select("COALESCE(SUM(quota), 0) AS quota").Scan(&consumptionResult).Error; err != nil {
+	if err := consumptionQuery.
+		Select("COALESCE(SUM(quota), 0) AS quota, COALESCE(SUM(voucher_quota), 0) AS voucher_quota, COALESCE(SUM(paid_quota), 0) AS paid_quota").
+		Scan(&consumptionResult).Error; err != nil {
 		return nil, err
 	}
 	summary.ConsumedQuota = consumptionResult.Quota
+	summary.VoucherQuota = consumptionResult.VoucherQuota
+	summary.PaidQuota = consumptionResult.PaidQuota
 
 	tokenIDs, err := listBusinessProjectTokenIDs(projectID)
 	if err != nil {
@@ -1901,15 +1950,30 @@ func GetBusinessOperationsOverview(startTimestamp, endTimestamp int64) (*Busines
 	if err := DB.Model(&Channel{}).Where("status <> ?", common.ChannelStatusEnabled).Count(&overview.DegradedChannelCount).Error; err != nil {
 		return nil, err
 	}
+	// Revenue is the cash the customer actually owes. Voucher-covered usage is a
+	// rebate the platform already granted, so it belongs in voucher_quota and
+	// must never be counted as revenue. Cost still follows total usage because
+	// upstream tokens were consumed regardless of who paid for them.
+	var cashResult struct {
+		Voucher int64
+		Paid    int64
+	}
+	if err := DB.Model(&BusinessConsumption{}).
+		Select("COALESCE(SUM(voucher_quota), 0) AS voucher, COALESCE(SUM(paid_quota), 0) AS paid").
+		Where("created_at >= ? AND created_at <= ?", startTimestamp, endTimestamp).
+		Scan(&cashResult).Error; err != nil {
+		return nil, err
+	}
+	overview.VoucherQuota = cashResult.Voucher
+	overview.RevenueQuota = cashResult.Paid
 	// P0-27 经营指标：收入/成本/毛利与模型、企业排行。
-	overview.RevenueQuota = overview.ConsumedQuota
 	overview.CostRatio = 0.6
 	if raw, ok := common.OptionMap["operations.cost_ratio"]; ok && raw != "" {
 		if ratio, err := strconv.ParseFloat(raw, 64); err == nil && ratio >= 0 && ratio <= 1 {
 			overview.CostRatio = ratio
 		}
 	}
-	overview.CostQuota = int64(float64(overview.RevenueQuota) * overview.CostRatio)
+	overview.CostQuota = int64(float64(overview.ConsumedQuota) * overview.CostRatio)
 	overview.GrossMarginQuota = overview.RevenueQuota - overview.CostQuota
 	if err := DB.Model(&BusinessConsumption{}).
 		Select("model_name, COALESCE(SUM(quota), 0) AS quota, COUNT(*) AS calls").

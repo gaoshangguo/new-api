@@ -239,13 +239,18 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 		logContent += "（可能是上游超时）"
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, "+
 			"tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, modelName, relayInfo.FinalPreConsumedQuota))
-	} else {
-		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
-		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
 	}
-
+	// Settle before recording usage so the voucher share is known: UsedQuota and
+	// the channel counter are cash figures and must exclude rebate-covered usage.
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
 		logger.LogError(ctx, "error settling billing: "+err.Error())
+	}
+	voucherQuota := VoucherShareOf(relayInfo, quota)
+	cashQuota := quota - voucherQuota
+	if totalTokens != 0 {
+		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, cashQuota)
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, cashQuota)
+		model.UpdateUserVoucherUsedQuota(relayInfo.UserId, voucherQuota)
 	}
 
 	logModel := modelName
@@ -258,6 +263,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)
 	}
 	attachQuotaSaturation(ctx, relayInfo, other)
+	appendVoucherBillingInfo(other, relayInfo, quota, voucherQuota)
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:        relayInfo.ChannelId,
 		PromptTokens:     usage.InputTokens,
@@ -265,6 +271,7 @@ func PostWssConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, mod
 		ModelName:        logModel,
 		TokenName:        tokenName,
 		Quota:            quota,
+		VoucherQuota:     voucherQuota,
 		Content:          logContent,
 		TokenId:          relayInfo.TokenId,
 		UseTimeSeconds:   int(useTimeSeconds),
@@ -363,13 +370,18 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		logContent += "（可能是上游超时）"
 		logger.LogError(ctx, fmt.Sprintf("total tokens is 0, cannot consume quota, userId %d, channelId %d, "+
 			"tokenId %d, model %s， pre-consumed quota %d", relayInfo.UserId, relayInfo.ChannelId, relayInfo.TokenId, relayInfo.OriginModelName, relayInfo.FinalPreConsumedQuota))
-	} else {
-		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, quota)
-		model.UpdateChannelUsedQuota(relayInfo.ChannelId, quota)
 	}
-
+	// Settle before recording usage so the voucher share is known: UsedQuota and
+	// the channel counter are cash figures and must exclude rebate-covered usage.
 	if err := SettleBilling(ctx, relayInfo, quota); err != nil {
 		logger.LogError(ctx, "error settling billing: "+err.Error())
+	}
+	voucherQuota := VoucherShareOf(relayInfo, quota)
+	cashQuota := quota - voucherQuota
+	if totalTokens != 0 {
+		model.UpdateUserUsedQuotaAndRequestCount(relayInfo.UserId, cashQuota)
+		model.UpdateChannelUsedQuota(relayInfo.ChannelId, cashQuota)
+		model.UpdateUserVoucherUsedQuota(relayInfo.UserId, voucherQuota)
 	}
 
 	logModel := relayInfo.OriginModelName
@@ -382,6 +394,7 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		InjectTieredBillingInfo(other, relayInfo, tieredResult)
 	}
 	attachQuotaSaturation(ctx, relayInfo, other)
+	appendVoucherBillingInfo(other, relayInfo, quota, voucherQuota)
 	model.RecordConsumeLog(ctx, relayInfo.UserId, model.RecordConsumeLogParams{
 		ChannelId:        relayInfo.ChannelId,
 		PromptTokens:     usage.PromptTokens,
@@ -389,6 +402,7 @@ func PostAudioConsumeQuota(ctx *gin.Context, relayInfo *relaycommon.RelayInfo, u
 		ModelName:        logModel,
 		TokenName:        tokenName,
 		Quota:            quota,
+		VoucherQuota:     voucherQuota,
 		Content:          logContent,
 		TokenId:          relayInfo.TokenId,
 		UseTimeSeconds:   int(useTimeSeconds),
@@ -529,6 +543,7 @@ func postConsumeQuotaWithResult(relayInfo *relaycommon.RelayInfo, quota int, pre
 			UserId:         relayInfo.UserId,
 			TokenId:        relayInfo.TokenId,
 			Quota:          projectConsumptionQuota,
+			VoucherQuota:   VoucherShareOf(relayInfo, projectConsumptionQuota),
 			ChannelId:      relayInfo.ChannelId,
 			ModelName:      relayInfo.OriginModelName,
 			PriceVersionId: relayInfo.PriceData.PriceVersionId,

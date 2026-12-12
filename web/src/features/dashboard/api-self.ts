@@ -20,6 +20,8 @@ export type UserDashboardSummary = {
   available_quota: number
   frozen_quota: number
   used_quota: number
+  voucher_used_quota: number
+  available_voucher_quota: number
   request_count: number
   today_used: number
   month_used: number

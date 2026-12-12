@@ -48,6 +48,7 @@ import { Route as AuthenticatedDashboardIndexRouteImport } from './routes/_authe
 import { Route as AuthenticatedDashboardSectionRouteImport } from './routes/_authenticated/dashboard/$section'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedFinanceManualCreditsRouteImport } from './routes/_authenticated/finance/manual-credits'
+import { Route as AuthenticatedFinanceVouchersRouteImport } from './routes/_authenticated/finance/vouchers'
 import { Route as AuthenticatedKeysIndexRouteImport } from './routes/_authenticated/keys/index'
 import { Route as AuthenticatedModelsIndexRouteImport } from './routes/_authenticated/models/index'
 import { Route as AuthenticatedModelsSectionRouteImport } from './routes/_authenticated/models/$section'
@@ -289,6 +290,12 @@ const AuthenticatedFinanceManualCreditsRoute =
   AuthenticatedFinanceManualCreditsRouteImport.update({
     id: '/finance/manual-credits',
     path: '/finance/manual-credits',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedFinanceVouchersRoute =
+  AuthenticatedFinanceVouchersRouteImport.update({
+    id: '/finance/vouchers',
+    path: '/finance/vouchers',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedKeysIndexRoute = AuthenticatedKeysIndexRouteImport.update({
@@ -555,6 +562,7 @@ export interface FileRoutesByFullPath {
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/finance/manual-credits': typeof AuthenticatedFinanceManualCreditsRoute
+  '/finance/vouchers': typeof AuthenticatedFinanceVouchersRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
   '/wallet/financial-details': typeof AuthenticatedWalletFinancialDetailsRoute
@@ -632,6 +640,7 @@ export interface FileRoutesByTo {
   '/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/finance/manual-credits': typeof AuthenticatedFinanceManualCreditsRoute
+  '/finance/vouchers': typeof AuthenticatedFinanceVouchersRoute
   '/models/$section': typeof AuthenticatedModelsSectionRoute
   '/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
   '/wallet/financial-details': typeof AuthenticatedWalletFinancialDetailsRoute
@@ -714,6 +723,7 @@ export interface FileRoutesById {
   '/_authenticated/dashboard/$section': typeof AuthenticatedDashboardSectionRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/finance/manual-credits': typeof AuthenticatedFinanceManualCreditsRoute
+  '/_authenticated/finance/vouchers': typeof AuthenticatedFinanceVouchersRoute
   '/_authenticated/models/$section': typeof AuthenticatedModelsSectionRoute
   '/_authenticated/usage-logs/$section': typeof AuthenticatedUsageLogsSectionRoute
   '/_authenticated/wallet/financial-details': typeof AuthenticatedWalletFinancialDetailsRoute
@@ -795,6 +805,7 @@ export interface FileRouteTypes {
     | '/dashboard/$section'
     | '/errors/$error'
     | '/finance/manual-credits'
+    | '/finance/vouchers'
     | '/models/$section'
     | '/usage-logs/$section'
     | '/wallet/financial-details'
@@ -872,6 +883,7 @@ export interface FileRouteTypes {
     | '/dashboard/$section'
     | '/errors/$error'
     | '/finance/manual-credits'
+    | '/finance/vouchers'
     | '/models/$section'
     | '/usage-logs/$section'
     | '/wallet/financial-details'
@@ -953,6 +965,7 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard/$section'
     | '/_authenticated/errors/$error'
     | '/_authenticated/finance/manual-credits'
+    | '/_authenticated/finance/vouchers'
     | '/_authenticated/models/$section'
     | '/_authenticated/usage-logs/$section'
     | '/_authenticated/wallet/financial-details'
@@ -1291,6 +1304,13 @@ declare module '@tanstack/react-router' {
       path: '/finance/manual-credits'
       fullPath: '/finance/manual-credits'
       preLoaderRoute: typeof AuthenticatedFinanceManualCreditsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/finance/vouchers': {
+      id: '/_authenticated/finance/vouchers'
+      path: '/finance/vouchers'
+      fullPath: '/finance/vouchers'
+      preLoaderRoute: typeof AuthenticatedFinanceVouchersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/keys/': {
@@ -1668,6 +1688,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardSectionRoute: typeof AuthenticatedDashboardSectionRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedFinanceManualCreditsRoute: typeof AuthenticatedFinanceManualCreditsRoute
+  AuthenticatedFinanceVouchersRoute: typeof AuthenticatedFinanceVouchersRoute
   AuthenticatedModelsSectionRoute: typeof AuthenticatedModelsSectionRoute
   AuthenticatedUsageLogsSectionRoute: typeof AuthenticatedUsageLogsSectionRoute
   AuthenticatedWalletFinancialDetailsRoute: typeof AuthenticatedWalletFinancialDetailsRoute
@@ -1699,6 +1720,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedFinanceManualCreditsRoute:
     AuthenticatedFinanceManualCreditsRoute,
+  AuthenticatedFinanceVouchersRoute: AuthenticatedFinanceVouchersRoute,
   AuthenticatedModelsSectionRoute: AuthenticatedModelsSectionRoute,
   AuthenticatedUsageLogsSectionRoute: AuthenticatedUsageLogsSectionRoute,
   AuthenticatedWalletFinancialDetailsRoute:

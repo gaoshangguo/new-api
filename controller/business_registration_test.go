@@ -23,6 +23,7 @@ func setupRegistrationCompanyTest(t *testing.T) *gorm.DB {
 	require.NoError(t, db.AutoMigrate(
 		&model.User{},
 		&model.Company{},
+		&model.CompanyMember{},
 		&model.CustomerAssignment{},
 		&model.BusinessAuditEvent{},
 		&model.CasbinRule{},

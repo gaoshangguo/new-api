@@ -123,6 +123,78 @@ export async function getBusinessCompanies(): Promise<BusinessCompany[]> {
   return getBusinessItems(responseData(response.data))
 }
 
+export type CompanyUserCandidate = {
+  id: number
+  username: string
+  display_name: string
+  email: string
+  status: number
+  company_id: number
+  company_name: string
+  is_owner: boolean
+}
+
+export type CompanyMember = {
+  user_id: number
+  username: string
+  display_name: string
+  email: string
+  status: number
+  is_owner: boolean
+  created_at: number
+}
+
+export type CreateBusinessCompanyPayload = {
+  name: string
+  owner_user_id: number
+  credit_code?: string
+  contact_name?: string
+  contact_email?: string
+  contact_phone?: string
+  invoice_remark?: string
+  member_user_ids?: number[]
+}
+
+export async function searchCompanyUserCandidates(
+  keyword: string
+): Promise<CompanyUserCandidate[]> {
+  const response = await api.get<ApiResponse<CompanyUserCandidate[]>>(
+    '/api/business/companies/user-candidates',
+    { params: { keyword, limit: 20 } }
+  )
+  return responseData(response.data)
+}
+
+export async function createBusinessCompany(
+  payload: CreateBusinessCompanyPayload
+): Promise<BusinessCompany> {
+  const response = await api.post<ApiResponse<BusinessCompany>>(
+    '/api/business/companies',
+    payload
+  )
+  return responseData(response.data)
+}
+
+export async function getCompanyMembers(
+  companyId: number
+): Promise<CompanyMember[]> {
+  const response = await api.get<ApiResponse<CompanyMember[]>>(
+    `/api/business/companies/${companyId}/members`
+  )
+  return responseData(response.data)
+}
+
+export async function updateCompanyMembers(
+  companyId: number,
+  payload: { user_ids: number[]; reason: string }
+): Promise<CompanyMember[]> {
+  const response = await api.put<ApiResponse<CompanyMember[]>>(
+    `/api/business/companies/${companyId}/members`,
+    payload
+  )
+  return responseData(response.data)
+}
+
 export async function getCompanyProjects(
   companyId: number
 ): Promise<BusinessProject[]> {

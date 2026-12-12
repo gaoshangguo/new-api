@@ -28,6 +28,7 @@ export const BUSINESS_PERMISSION_RESOURCES = {
   REPORT: 'business_report',
   OPERATIONS: 'business_operations',
   FINANCE: 'finance',
+  VOUCHER: 'business_voucher',
 } as const
 
 export const BUSINESS_WORKBENCH_READ_RESOURCES = [
@@ -37,6 +38,7 @@ export const BUSINESS_WORKBENCH_READ_RESOURCES = [
   BUSINESS_PERMISSION_RESOURCES.REPORT,
   BUSINESS_PERMISSION_RESOURCES.OPERATIONS,
   BUSINESS_PERMISSION_RESOURCES.FINANCE,
+  BUSINESS_PERMISSION_RESOURCES.VOUCHER,
 ] as const
 
 export type ApiResponse<T> = {
@@ -159,6 +161,7 @@ export type BusinessOperationsOverview = {
   enabled_channel_count: number
   degraded_channel_count: number
   cost_ratio: number
+  voucher_quota: number
   revenue_quota: number
   cost_quota: number
   gross_margin_quota: number

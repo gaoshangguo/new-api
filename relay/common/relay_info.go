@@ -132,6 +132,20 @@ type RelayInfo struct {
 	// BillingSource indicates whether this request is billed from wallet quota or subscription.
 	// "" or "wallet" => wallet; "subscription" => subscription
 	BillingSource string
+	// VoucherCompanyId is the enterprise whose rebate voucher pool may fund this
+	// request. It is set only for project tokens (token.ProjectId > 0), which is
+	// exactly the scope where vouchers are allowed.
+	VoucherCompanyId int
+	// VoucherPreConsumedQuota is the voucher quota held at pre-consume time.
+	VoucherPreConsumedQuota int
+	// VoucherSettleAttempted records that settlement ran, whatever its outcome.
+	// Without it, a failure (or a legitimate zero share) is indistinguishable from
+	// "never settled", and callers would report the pre-consume hold as money the
+	// pool actually paid while cash was charged the full amount.
+	VoucherSettleAttempted bool
+	// VoucherSettledQuota is the voucher share recorded at settlement; the cash
+	// share is actualQuota - VoucherSettledQuota.
+	VoucherSettledQuota int
 	// SubscriptionId is the user_subscriptions.id used when BillingSource == "subscription"
 	SubscriptionId int
 	// SubscriptionPreConsumed is the amount pre-consumed on subscription item (quota units or 1)

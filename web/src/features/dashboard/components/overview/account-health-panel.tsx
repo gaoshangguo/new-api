@@ -58,7 +58,7 @@ export function AccountHealthPanel() {
         <CardTitle className='text-base'>{t('Account health')}</CardTitle>
       </CardHeader>
       <CardContent>
-        <div className='grid grid-cols-2 gap-3 md:grid-cols-4'>
+        <div className='grid grid-cols-2 gap-3 md:grid-cols-3'>
           {statCard(
             t('Available balance'),
             formatQuota(data.available_quota)
@@ -67,6 +67,16 @@ export function AccountHealthPanel() {
             t('Frozen balance'),
             formatQuota(data.frozen_quota),
             t('Unfreezing or in review')
+          )}
+          {statCard(
+            t('Available vouchers'),
+            formatQuota(data.available_voucher_quota),
+            t('Spent before cash, excluded from settlement')
+          )}
+          {statCard(
+            t('Voucher usage'),
+            formatQuota(data.voucher_used_quota),
+            t('Not counted in used quota')
           )}
           {statCard(
             t('24h error rate'),

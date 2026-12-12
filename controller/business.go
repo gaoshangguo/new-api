@@ -123,11 +123,15 @@ func businessPageSuccess(c *gin.Context, items interface{}, total int64) {
 }
 
 func CreateCompany(c *gin.Context) {
-	var company model.Company
-	if err := c.ShouldBindJSON(&company); err != nil {
+	var input struct {
+		model.Company
+		MemberUserIds []int `json:"member_user_ids"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		common.ApiError(c, err)
 		return
 	}
+	company := input.Company
 	if company.OwnerUserId == 0 {
 		company.OwnerUserId = c.GetInt("id")
 	}
@@ -142,17 +146,71 @@ func CreateCompany(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
+	salesUserID := 0
+	assignmentReason := ""
 	if inviteSalesOwner {
-		err = model.CreateCompanyWithSalesAssignment(&company, owner.InviterId, "sales invitation registration", actor)
-	} else {
-		err = model.CreateCompany(&company, actor)
+		salesUserID = owner.InviterId
+		assignmentReason = "sales invitation registration"
 	}
+	// Enterprise creation, sales ownership and the initial member roster commit
+	// together so the platform manager never has to repair a half-built customer.
+	if err := model.CreateCompanyWithRoster(&company, salesUserID, assignmentReason, input.MemberUserIds, actor); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, company.OwnerUserId, "company.create", map[string]interface{}{"company_id": company.Id, "company_name": company.Name, "member_user_ids": input.MemberUserIds})
+	common.ApiSuccess(c, company)
+}
+
+func ListCompanyMembers(c *gin.Context) {
+	companyID, err := businessPathID(c, "id")
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	recordManageAuditFor(c, company.OwnerUserId, "company.create", map[string]interface{}{"company_id": company.Id, "company_name": company.Name})
-	common.ApiSuccess(c, company)
+	members, err := model.ListCompanyMembers(companyID)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, members)
+}
+
+func UpdateCompanyMembers(c *gin.Context) {
+	companyID, err := businessPathID(c, "id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input struct {
+		UserIds []int  `json:"user_ids"`
+		Reason  string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	members, err := model.ReplaceCompanyMembers(companyID, input.UserIds, input.Reason, businessAuditActor(c))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, 0, "company.members.update", map[string]interface{}{"company_id": companyID, "user_ids": input.UserIds, "reason": input.Reason})
+	common.ApiSuccess(c, members)
+}
+
+// ListCompanyUserCandidates feeds the owner/member picker. It returns the
+// account's current enterprise binding so the operator sees occupied accounts
+// before submitting instead of getting a rejection afterwards.
+func ListCompanyUserCandidates(c *gin.Context) {
+	keyword := strings.TrimSpace(c.Query("keyword"))
+	limit, _ := strconv.Atoi(c.Query("limit"))
+	candidates, err := model.SearchCompanyUserCandidates(keyword, limit)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, candidates)
 }
 
 // CreateSelfCompany 用户自助企业开户（P0-02）：无需业务角色即可创建
@@ -272,18 +330,27 @@ func GetUserDashboardSummary(c *gin.Context) {
 	errorRate := model.GetUserConsumeErrorRate(userId, 24)
 	// 待办：本人（企业项目 owner）的活跃提醒；无企业/项目时为空。
 	pendingItems, _, _ := model.ListBusinessProjectReminders(userId, 0, true, 0, 50)
+	// Vouchers are a separate pool from the wallet, so the console reports them
+	// alongside the cash figures instead of folding them into the balance.
+	voucherSummary, _ := model.GetUserVoucherSummary(userId)
+	availableVoucherQuota := int64(0)
+	if voucherSummary != nil {
+		availableVoucherQuota = voucherSummary.AvailableQuota
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "",
 		"data": gin.H{
-			"available_quota": user.Quota,
-			"frozen_quota":    user.FrozenQuota,
-			"used_quota":      user.UsedQuota,
-			"request_count":   user.RequestCount,
-			"today_used":      todayUsed,
-			"month_used":      monthUsed,
-			"error_rate_24h":  errorRate,
-			"pending_items":   pendingItems,
+			"available_quota":         user.Quota,
+			"frozen_quota":            user.FrozenQuota,
+			"used_quota":              user.UsedQuota,
+			"voucher_used_quota":      user.VoucherUsedQuota,
+			"available_voucher_quota": availableVoucherQuota,
+			"request_count":           user.RequestCount,
+			"today_used":              todayUsed,
+			"month_used":              monthUsed,
+			"error_rate_24h":          errorRate,
+			"pending_items":           pendingItems,
 		},
 	})
 }

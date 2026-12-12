@@ -46,12 +46,16 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatQuota } from '@/lib/format'
-import type { BusinessProject } from '../types'
+import type { BusinessCompany, BusinessProject } from '../types'
 
 import {
   getBusinessCompanies,
   getCompanyProjects,
 } from '../api'
+import {
+  CompanyMembersDialog,
+  CreateCompanyDialog,
+} from './company-management-dialogs'
 import {
   BindTokenDialog,
   CreateProjectDialog,
@@ -84,9 +88,17 @@ export function ProjectOverview() {
   }, [companyData, selectedCompanyId])
 
   const [createOpen, setCreateOpen] = useState(false)
+  const [createCompanyOpen, setCreateCompanyOpen] = useState(false)
+  const [membersCompany, setMembersCompany] = useState<BusinessCompany | null>(
+    null
+  )
   const [editingProject, setEditingProject] = useState<BusinessProject | null>(null)
   const [bindProject, setBindProject] = useState<BusinessProject | null>(null)
   const [reportProject, setReportProject] = useState<BusinessProject | null>(null)
+  const invalidateCompanies = () => {
+    queryClient.invalidateQueries({ queryKey: ['business', 'companies'] })
+    queryClient.invalidateQueries({ queryKey: ['business', 'user-candidates'] })
+  }
   const invalidateProjects = () => {
     queryClient.invalidateQueries({
       queryKey: ['business', 'projects', selectedCompanyId],
@@ -117,28 +129,35 @@ export function ProjectOverview() {
 
   if (companyItems.length === 0) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle className='flex items-center justify-between gap-2'>
-          {t('Project overview')}
-          {selectedCompanyId ? (
-            <Button type='button' size='sm' onClick={() => setCreateOpen(true)}>
-              {t('Create project')}
+      <>
+        <Card>
+          <CardHeader className='flex flex-row items-center justify-between gap-2'>
+            <CardTitle>{t('Project overview')}</CardTitle>
+            <Button
+              type='button'
+              size='sm'
+              onClick={() => setCreateCompanyOpen(true)}
+            >
+              {t('Create enterprise customer')}
             </Button>
-          ) : null}
-        </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <Empty className='min-h-48 border-0'>
-            <EmptyHeader>
-              <EmptyTitle>{t('No enterprise customers available')}</EmptyTitle>
-              <EmptyDescription>
-                {t('Create an enterprise customer before adding projects.')}
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        </CardContent>
-      </Card>
+          </CardHeader>
+          <CardContent>
+            <Empty className='min-h-48 border-0'>
+              <EmptyHeader>
+                <EmptyTitle>{t('No enterprise customers available')}</EmptyTitle>
+                <EmptyDescription>
+                  {t('Create an enterprise customer before adding projects.')}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          </CardContent>
+        </Card>
+        <CreateCompanyDialog
+          open={createCompanyOpen}
+          onOpenChange={setCreateCompanyOpen}
+          onSaved={invalidateCompanies}
+        />
+      </>
     )
   }
 
@@ -181,6 +200,24 @@ export function ProjectOverview() {
               </SelectGroup>
             </SelectContent>
           </Select>
+          <Button
+            type='button'
+            size='sm'
+            variant='outline'
+            onClick={() => setCreateCompanyOpen(true)}
+          >
+            {t('Create enterprise customer')}
+          </Button>
+          {selectedCompany ? (
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              onClick={() => setMembersCompany(selectedCompany)}
+            >
+              {t('Members')}
+            </Button>
+          ) : null}
           {selectedCompanyId !== null && (
             <Button
               type='button'
@@ -307,6 +344,23 @@ export function ProjectOverview() {
           onOpenChange={setCreateOpen}
           companyId={selectedCompanyId}
           onSaved={invalidateProjects}
+        />
+      ) : null}
+      <CreateCompanyDialog
+        open={createCompanyOpen}
+        onOpenChange={setCreateCompanyOpen}
+        onSaved={invalidateCompanies}
+      />
+      {membersCompany ? (
+        <CompanyMembersDialog
+          open={membersCompany !== null}
+          onOpenChange={(open) => {
+            if (!open) setMembersCompany(null)
+          }}
+          companyId={membersCompany.id}
+          ownerUserId={membersCompany.owner_user_id}
+          companyName={membersCompany.name}
+          onSaved={invalidateCompanies}
         />
       ) : null}
       {editingProject ? (

@@ -104,6 +104,20 @@ func RefundMidjourneyQuota(ctx context.Context, task *model.Midjourney, reason s
 	}
 
 	quota := task.Quota
+	// 退款前先退还券占用（幂等，按请求 ID）；券抵扣部分不应回减现金用量。
+	if err := model.RefundVoucher(task.RequestId); err != nil {
+		logger.LogWarn(ctx, fmt.Sprintf("退还 Midjourney 优惠券占用失败 task %s: %s", task.MjId, err.Error()))
+	}
+	mjVoucherShare, mjVoucherErr := model.VoucherSettledShare(task.RequestId)
+	if mjVoucherErr != nil {
+		logger.LogWarn(ctx, fmt.Sprintf("读取 Midjourney 券抵扣额失败 task %s: %s", task.MjId, mjVoucherErr.Error()))
+	}
+	if mjVoucherShare > quota {
+		mjVoucherShare = quota
+	}
+	if mjVoucherShare < 0 {
+		mjVoucherShare = 0
+	}
 	if err := model.IncreaseUserQuota(task.UserId, quota, false); err != nil {
 		logger.LogWarn(ctx, fmt.Sprintf("退还 Midjourney 用户额度失败 task %s: %s", task.MjId, err.Error()))
 		return false
@@ -121,20 +135,22 @@ func RefundMidjourneyQuota(ctx context.Context, task *model.Midjourney, reason s
 		// 投影，否则项目预算被永久占用。ID 稳定，追加式调整幂等。
 		adjustmentRequestID := "mj-refund-" + common.Sha1([]byte(fmt.Sprintf("%d:%s:%s", task.Id, task.MjId, task.RequestId)))
 		if err := model.RecordBusinessConsumptionAdjustment(model.RecordBusinessConsumptionAdjustmentParams{
-			RequestId: adjustmentRequestID,
-			UserId:    task.UserId,
-			TokenId:   task.TokenId,
-			Quota:     -quota,
-			ChannelId: task.ChannelId,
-			ModelName: CovertMjpActionToModelName(task.Action),
+			RequestId:    adjustmentRequestID,
+			UserId:       task.UserId,
+			TokenId:      task.TokenId,
+			Quota:        -quota,
+			VoucherQuota: -mjVoucherShare,
+			ChannelId:    task.ChannelId,
+			ModelName:    CovertMjpActionToModelName(task.Action),
 		}); err != nil {
 			logger.LogError(ctx, fmt.Sprintf("Midjourney refund project consumption adjustment failed task %s: %s", task.MjId, err.Error()))
 		}
 	}
 
 	billingChannelId := task.GetBillingChannelId()
-	model.UpdateUserUsedQuota(task.UserId, -quota)
-	model.UpdateChannelUsedQuota(billingChannelId, -quota)
+	model.UpdateUserUsedQuota(task.UserId, -(quota - mjVoucherShare))
+	model.UpdateChannelUsedQuota(billingChannelId, -(quota - mjVoucherShare))
+	model.UpdateUserVoucherUsedQuota(task.UserId, -mjVoucherShare)
 	model.RecordTaskBillingLog(model.RecordTaskBillingLogParams{
 		UserId:    task.UserId,
 		LogType:   model.LogTypeRefund,

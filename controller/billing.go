@@ -11,6 +11,7 @@ import (
 func GetSubscription(c *gin.Context) {
 	var remainQuota int
 	var usedQuota int
+	var voucherUsedQuota int
 	var err error
 	var token *model.Token
 	var expiredTime int64
@@ -24,6 +25,11 @@ func GetSubscription(c *gin.Context) {
 		userId := c.GetInt("id")
 		remainQuota, err = model.GetUserQuota(userId, false)
 		usedQuota, err = model.GetUserUsedQuota(userId)
+		if err == nil {
+			if user, userErr := model.GetUserById(userId, false); userErr == nil {
+				voucherUsedQuota = user.VoucherUsedQuota
+			}
+		}
 	}
 	if expiredTime <= 0 {
 		expiredTime = 0
@@ -38,7 +44,10 @@ func GetSubscription(c *gin.Context) {
 		})
 		return
 	}
-	quota := remainQuota + usedQuota
+	// remain + used is the granted total only when vouchers are ignored. Voucher
+	// spend is not part of UsedQuota (that stays cash-only), so it has to be added
+	// back or clients would observe their granted total shrinking.
+	quota := remainQuota + usedQuota + voucherUsedQuota
 	amount := float64(quota)
 	// OpenAI 兼容接口中的 *_USD 字段含义保持“额度单位”对应值：
 	// 我们将其解释为以“站点展示类型”为准：

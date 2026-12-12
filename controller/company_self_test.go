@@ -24,7 +24,7 @@ func setupSelfCompanyTest(t *testing.T) *gorm.DB {
 	previousRedis := common.RedisEnabled
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Company{}, &model.BusinessAuditEvent{}, &model.Log{}, &model.User{}))
+	require.NoError(t, db.AutoMigrate(&model.Company{}, &model.CompanyMember{}, &model.BusinessAuditEvent{}, &model.Log{}, &model.User{}))
 	model.DB = db
 	model.LOG_DB = db
 	common.RedisEnabled = false
@@ -64,10 +64,10 @@ func TestCreateSelfCompanyIgnoresClientProvidedRateLimits(t *testing.T) {
 func TestUpdateSelfCompanyPreservesOperationalRateLimits(t *testing.T) {
 	db := setupSelfCompanyTest(t)
 	require.NoError(t, db.Create(&model.Company{
-		Name:                 "Existing Co",
-		OwnerUserId:          42,
-		RateLimitRPM:         10,
-		RateLimitTPM:         100,
+		Name:                  "Existing Co",
+		OwnerUserId:           42,
+		RateLimitRPM:          10,
+		RateLimitTPM:          100,
 		MaxConcurrentRequests: 2,
 	}).Error)
 	var saved model.Company

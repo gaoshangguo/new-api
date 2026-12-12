@@ -50,6 +50,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	if delta == 0 {
 		s.settled = true
 		// 实际消耗与预扣一致：消费日志仍会记录 actualQuota，预算计数器同步递增
+		// actualQuota 已经由 SettleBilling 扣除券抵扣部分，是现金口径。
 		s.bumpBudgetCounter(actualQuota)
 		return nil
 	}
@@ -111,6 +112,7 @@ func (s *BillingSession) Settle(actualQuota int) error {
 	s.settled = true
 	// B2 预算计数器结算递增（主同步路径的结算都在这里）：无论 delta 正负，
 	// 消费日志都会记录 actualQuota，日/月缓存键必须同步递增才不会被冻结。
+	// Settle 收到的是 SettleBilling 剥离券之后的现金额度，直接使用即可。
 	s.bumpBudgetCounter(actualQuota)
 	return tokenErr
 }
@@ -162,7 +164,9 @@ func (s *BillingSession) Refund(c *gin.Context) {
 		if err := model.ReleaseBusinessProjectBudgetReservation(tokenId, userID, requestID); err != nil {
 			common.SysError(fmt.Sprintf("error releasing project budget reservation (userId=%d, tokenId=%d, requestId=%s): %s", userID, tokenId, requestID, err.Error()))
 		}
-		// 1) 退还资金来源
+		// 1) 退还优惠券占用（同步、幂等；券退款丢失会永久吞掉客户返点额度）
+		RefundVoucherQuota(s.relayInfo, requestID)
+		// 2) 退还资金来源
 		if err := funding.Refund(); err != nil {
 			common.SysLog("error refunding billing source: " + err.Error())
 		}
@@ -193,6 +197,11 @@ func (s *BillingSession) needsRefundLocked() bool {
 		return false
 	}
 	if s.tokenConsumed > 0 {
+		return true
+	}
+	// A request may be funded entirely by vouchers: cash pre-consume is then 0
+	// yet the voucher hold still has to be released.
+	if s.relayInfo != nil && s.relayInfo.VoucherPreConsumedQuota > 0 {
 		return true
 	}
 	// 订阅可能在 tokenConsumed=0 时仍预扣了额度

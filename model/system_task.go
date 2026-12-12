@@ -26,9 +26,10 @@ const (
 	SystemTaskTypePriceVersionApply    = "price_version_apply"
 	SystemTaskTypeLogRetention         = "log_retention"
 	SystemTaskTypePlatformAlertEval    = "platform_alert_eval"
-
-	SystemTaskTypeChannelKeyExpiry    = "channel_key_expiry"
-	SystemTaskTypeChannelKeyReEncrypt = "channel_key_re_encrypt"
+	SystemTaskTypeChannelKeyExpiry     = "channel_key_expiry"
+	SystemTaskTypeChannelKeyReEncrypt  = "channel_key_re_encrypt"
+	SystemTaskTypeVoucherMaintenance   = "voucher_maintenance"
+	SystemTaskTypeBillingStatement     = "billing_statement"
 )
 
 var ErrSystemTaskLockLost = errors.New("system task lock lost")

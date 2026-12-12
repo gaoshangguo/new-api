@@ -75,19 +75,26 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		other["upstream_model_name"] = info.UpstreamModelName
 	}
 	attachQuotaSaturation(c, info, other)
+	// Task charges are settled by the caller before this point, so the voucher
+	// share is final. UsedQuota and the consume log are cash figures.
+	voucherQuota := VoucherShareOf(info, info.PriceData.Quota)
+	cashQuota := info.PriceData.Quota - voucherQuota
+	appendVoucherBillingInfo(other, info, info.PriceData.Quota, voucherQuota)
 	model.RecordConsumeLog(c, info.UserId, model.RecordConsumeLogParams{
 		ChannelId:      info.ChannelId,
 		ModelName:      info.OriginModelName,
 		TokenName:      tokenName,
 		Quota:          info.PriceData.Quota,
+		VoucherQuota:   voucherQuota,
 		Content:        logContent,
 		TokenId:        info.TokenId,
 		Group:          info.UsingGroup,
 		Other:          other,
 		PriceVersionId: info.PriceData.PriceVersionId,
 	})
-	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, info.PriceData.Quota)
-	model.UpdateChannelUsedQuota(info.ChannelId, info.PriceData.Quota)
+	model.UpdateUserUsedQuotaAndRequestCount(info.UserId, cashQuota)
+	model.UpdateChannelUsedQuota(info.ChannelId, cashQuota)
+	model.UpdateUserVoucherUsedQuota(info.UserId, voucherQuota)
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +210,44 @@ func taskModelName(task *model.Task) string {
 	return task.Properties.OriginModelName
 }
 
+// taskPrivateRequestID returns the submission request id recorded on the task,
+// used to key voucher refunds.
+func taskPrivateRequestID(task *model.Task) string {
+	if task == nil {
+		return ""
+	}
+	return task.PrivateData.RequestId
+}
+
+// taskVoucherShare returns the voucher quota the submission consumed.
+func taskVoucherShare(task *model.Task) int {
+	if task == nil {
+		return 0
+	}
+	share := task.PrivateData.VoucherQuota
+	if share < 0 {
+		return 0
+	}
+	if share > task.Quota {
+		return task.Quota
+	}
+	return share
+}
+
+// taskVoucherCompanyId returns the enterprise whose voucher pool funded this
+// task. It is reconstructed from the task's project token so the polling stage
+// does not need the original request context.
+func taskVoucherCompanyId(task *model.Task) int {
+	if task == nil || task.PrivateData.VoucherQuota <= 0 {
+		return 0
+	}
+	policy, err := model.LoadBusinessProjectRuntimePolicyForToken(task.PrivateData.TokenId, task.UserId)
+	if err != nil || policy == nil {
+		return 0
+	}
+	return policy.CompanyId
+}
+
 // RefundTaskQuota 统一的任务失败退款逻辑。
 // 当异步任务失败时，退还资金与令牌额度，并回减用户和渠道用量。
 // 返回资金来源是否已成功退还；失败时保留 quota，供显式重试或人工对账。
@@ -211,6 +256,13 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	if quota == 0 {
 		return true
 	}
+
+	// 0. 退还优惠券占用（幂等，按请求 ID）。任务退款是全额的，所以券也全退。
+	voucherRefundRequestID := taskPrivateRequestID(task)
+	if err := model.RefundVoucher(voucherRefundRequestID); err != nil {
+		logger.LogWarn(ctx, fmt.Sprintf("退还优惠券占用失败 task %s: %s", task.TaskID, err.Error()))
+	}
+	voucherShare := taskVoucherShare(task)
 
 	// 1. 退还资金来源（钱包或订阅）
 	if err := taskAdjustFunding(task, -quota); err != nil {
@@ -222,8 +274,9 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	taskAdjustTokenQuota(ctx, task, -quota)
 
 	// 3. 回减预扣时累计的用户和渠道用量，请求次数保持不变
-	model.UpdateUserUsedQuota(task.UserId, -quota)
-	model.UpdateChannelUsedQuota(task.ChannelId, -quota)
+	model.UpdateUserUsedQuota(task.UserId, -(quota - voucherShare))
+	model.UpdateChannelUsedQuota(task.ChannelId, -(quota - voucherShare))
+	model.UpdateUserVoucherUsedQuota(task.UserId, -voucherShare)
 	// The original task submission creates one positive project-consumption
 	// projection. A failed task must append the matching negative projection
 	// after its funding refund succeeds, otherwise the project budget remains
@@ -232,12 +285,13 @@ func RefundTaskQuota(ctx context.Context, task *model.Task, reason string) bool 
 	if task.PrivateData.TokenId > 0 {
 		adjustmentRequestID := "task-refund-" + common.Sha1([]byte(fmt.Sprintf("%d:%s", task.ID, task.TaskID)))
 		if err := model.RecordBusinessConsumptionAdjustment(model.RecordBusinessConsumptionAdjustmentParams{
-			RequestId: adjustmentRequestID,
-			UserId:    task.UserId,
-			TokenId:   task.PrivateData.TokenId,
-			Quota:     -quota,
-			ChannelId: task.ChannelId,
-			ModelName: taskModelName(task),
+			RequestId:    adjustmentRequestID,
+			UserId:       task.UserId,
+			TokenId:      task.PrivateData.TokenId,
+			Quota:        -quota,
+			VoucherQuota: -voucherShare,
+			ChannelId:    task.ChannelId,
+			ModelName:    taskModelName(task),
 		}); err != nil {
 			logger.LogError(ctx, fmt.Sprintf("task refund project consumption adjustment failed task %s: %s", task.TaskID, err.Error()))
 		}
@@ -302,6 +356,18 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 	// 调整令牌额度
 	taskAdjustTokenQuota(ctx, task, quotaDelta)
 
+	// 差额结算会改变实际用量，因此券抵扣额也要重新结算；cashDelta 才是现金口径。
+	voucherShareBefore := taskVoucherShare(task)
+	voucherShareAfter := voucherShareBefore
+	if requestID := taskPrivateRequestID(task); requestID != "" {
+		if settled, err := model.SettleVoucher(task.UserId, taskVoucherCompanyId(task), requestID, actualQuota); err != nil {
+			logger.LogWarn(ctx, fmt.Sprintf("任务差额结算券重算失败 task %s: %s", task.TaskID, err.Error()))
+		} else if settled >= 0 {
+			voucherShareAfter = settled
+		}
+	}
+	cashDelta := quotaDelta - (voucherShareAfter - voucherShareBefore)
+
 	if task.PrivateData.TokenId > 0 {
 		// This adjustment is discovered only after an async upstream task has
 		// completed, so its positive side cannot be a normal preflight budget
@@ -311,25 +377,28 @@ func RecalculateTaskQuota(ctx context.Context, task *model.Task, actualQuota int
 		// accuracy for refunds without allowing a negative net usage bypass.
 		adjustmentRequestID := "task-adjust-" + common.Sha1([]byte(fmt.Sprintf("%d:%s:%d:%d", task.ID, task.TaskID, preConsumedQuota, actualQuota)))
 		if err := model.RecordBusinessConsumptionAdjustment(model.RecordBusinessConsumptionAdjustmentParams{
-			RequestId: adjustmentRequestID,
-			UserId:    task.UserId,
-			TokenId:   task.PrivateData.TokenId,
-			Quota:     quotaDelta,
-			ChannelId: task.ChannelId,
-			ModelName: taskModelName(task),
+			RequestId:    adjustmentRequestID,
+			UserId:       task.UserId,
+			TokenId:      task.PrivateData.TokenId,
+			Quota:        quotaDelta,
+			VoucherQuota: voucherShareAfter - voucherShareBefore,
+			ChannelId:    task.ChannelId,
+			ModelName:    taskModelName(task),
 		}); err != nil {
 			logger.LogError(ctx, fmt.Sprintf("task project budget reconciliation required task %s: %s", task.TaskID, err.Error()))
 		}
 	}
 
 	task.Quota = actualQuota
+	task.PrivateData.VoucherQuota = voucherShareAfter
 	if err := task.UpdateQuota(); err != nil {
 		logger.LogError(ctx, fmt.Sprintf("差额结算回写 quota 失败 task %s: %s", task.TaskID, err.Error()))
 	}
 
-	// 提交阶段已经累计过一次请求；结算阶段只调整最终用量。
-	model.UpdateUserUsedQuota(task.UserId, quotaDelta)
-	model.UpdateChannelUsedQuota(task.ChannelId, quotaDelta)
+	// 提交阶段已经累计过一次请求；结算阶段只调整最终用量（现金口径）。
+	model.UpdateUserUsedQuota(task.UserId, cashDelta)
+	model.UpdateChannelUsedQuota(task.ChannelId, cashDelta)
+	model.UpdateUserVoucherUsedQuota(task.UserId, voucherShareAfter-voucherShareBefore)
 
 	var logType int
 	var logQuota int

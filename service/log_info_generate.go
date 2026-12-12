@@ -174,6 +174,27 @@ func appendStreamStatus(relayInfo *relaycommon.RelayInfo, other map[string]inter
 	other["stream_status"] = streamInfo
 }
 
+func appendVoucherBillingInfo(other map[string]interface{}, relayInfo *relaycommon.RelayInfo, totalQuota, voucherQuota int) {
+	if other == nil {
+		return
+	}
+	if relayInfo != nil && relayInfo.VoucherCompanyId > 0 {
+		other["voucher_company_id"] = relayInfo.VoucherCompanyId
+	}
+	if voucherQuota <= 0 {
+		return
+	}
+	other["voucher_quota"] = voucherQuota
+	cashQuota := totalQuota - voucherQuota
+	if cashQuota < 0 {
+		cashQuota = 0
+	}
+	other["cash_quota"] = cashQuota
+	// Consume logs are read by billing support, so the funding split is stated
+	// explicitly instead of leaving it to be inferred from the amounts.
+	other["billing_source"] = "voucher"
+}
+
 func appendBillingInfo(relayInfo *relaycommon.RelayInfo, other map[string]interface{}) {
 	if relayInfo == nil || other == nil {
 		return

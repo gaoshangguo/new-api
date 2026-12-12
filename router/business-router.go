@@ -25,12 +25,17 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			selfRoute.GET("/consumption/export", controller.ExportMyBusinessConsumptions)
 			// P0-04 用户控制台汇总（余额/冻结/错误率/待办）。
 			selfRoute.GET("/dashboard", controller.GetUserDashboardSummary)
+			selfRoute.GET("/vouchers", controller.ListMyVouchers)
+			selfRoute.GET("/vouchers/summary", controller.GetMyVoucherSummary)
 		}
 
 		// P0-02 企业自助开户与资料维护（无需业务角色，仅限本人企业）。
 		businessRoute.POST("/companies/self", controller.CreateSelfCompany)
 		businessRoute.PUT("/companies/self/:id", controller.UpdateSelfCompany)
 		businessRoute.GET("/self/company", controller.GetMyCompany)
+
+		// 平台管理账户在建客户时与建好后都可勾选账号，这里提供统一的候选人搜索。
+		businessRoute.GET("/companies/user-candidates", middleware.RequirePermission(authz.BusinessCompanyRead), controller.ListCompanyUserCandidates)
 
 		businessRoute.GET("/role-assignments/:user_id", middleware.RootAuth(), controller.GetUserBusinessRoles)
 		businessRoute.PUT("/role-assignments/:user_id", middleware.RootAuth(), controller.SetUserBusinessRoles)
@@ -48,6 +53,8 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			companyRoute.POST("", middleware.RequirePermission(authz.BusinessCompanyCreate), controller.CreateCompany)
 			companyRoute.PUT("/:id", middleware.RequirePermission(authz.BusinessCompanyUpdate), controller.UpdateCompany)
 			companyRoute.GET("/:id/projects", middleware.RequirePermission(authz.BusinessProjectRead), controller.ListCompanyProjects)
+			companyRoute.GET("/:id/members", middleware.RequirePermission(authz.BusinessCompanyRead), controller.ListCompanyMembers)
+			companyRoute.PUT("/:id/members", middleware.RequirePermission(authz.BusinessCompanyUpdate), controller.UpdateCompanyMembers)
 			companyRoute.POST("/:id/assignments", middleware.RequirePermission(authz.BusinessCustomerAssignmentUpdate), controller.AssignCustomer)
 			companyRoute.POST("/assignments/batch", middleware.RequirePermission(authz.BusinessCustomerAssignmentUpdate), controller.AssignCustomers)
 		}
@@ -76,6 +83,20 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			financeRoute.GET("/consumption/export", middleware.RequirePermission(authz.BusinessLedgerRead), controller.ExportBusinessConsumptions)
 			financeRoute.POST("/ledger/:id/reverse", middleware.RequirePermission(authz.BusinessManualCreditCreate), controller.ReverseBalanceLedger)
 			financeRoute.POST("/companies/:company_id/opening-balance", middleware.RootAuth(), controller.InitializeBusinessOpeningBalance)
+
+			// 返点优惠券：财务录入手工返点，独立审批后生成券实例。
+			financeRoute.GET("/voucher-grants", middleware.RequirePermission(authz.BusinessVoucherRead), controller.ListVoucherGrants)
+			financeRoute.POST("/voucher-grants", middleware.RequirePermission(authz.BusinessVoucherCreate), controller.CreateVoucherGrant)
+			financeRoute.POST("/voucher-grants/:id/approve", middleware.RequirePermission(authz.BusinessVoucherApprove), controller.ApproveVoucherGrant)
+			financeRoute.POST("/voucher-grants/:id/reject", middleware.RequirePermission(authz.BusinessVoucherApprove), controller.RejectVoucherGrant)
+			financeRoute.GET("/vouchers", middleware.RequirePermission(authz.BusinessVoucherRead), controller.ListUserVouchers)
+			financeRoute.POST("/vouchers/:id/revoke", middleware.RequirePermission(authz.BusinessVoucherRevoke), controller.RevokeUserVoucher)
+
+			// 月度对账单：按企业生成、确认与导出。
+			financeRoute.GET("/statements", middleware.RequirePermission(authz.BusinessVoucherRead), controller.ListBillingStatements)
+			financeRoute.POST("/statements/generate", middleware.RequirePermission(authz.BusinessVoucherCreate), controller.GenerateBillingStatementHandler)
+			financeRoute.POST("/statements/:id/confirm", middleware.RequirePermission(authz.BusinessVoucherApprove), controller.ConfirmBillingStatement)
+			financeRoute.GET("/statements/export", middleware.RequirePermission(authz.BusinessVoucherRead), controller.ExportBillingStatements)
 		}
 
 		assignmentRoute := businessRoute.Group("/customer-assignments")

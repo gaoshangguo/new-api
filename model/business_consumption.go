@@ -29,9 +29,14 @@ type BusinessConsumption struct {
 	UserId    int    `json:"user_id" gorm:"index"`
 	TokenId   int    `json:"token_id" gorm:"uniqueIndex:idx_business_consumption_request_token,priority:2"`
 	RequestId string `json:"request_id" gorm:"size:64;uniqueIndex:idx_business_consumption_request_token,priority:1"`
-	Quota     int    `json:"quota"`
-	ChannelId int    `json:"channel_id" gorm:"index"`
-	ModelName string `json:"model_name" gorm:"size:128"`
+	// Quota is the total charge for the request. VoucherQuota + PaidQuota must
+	// equal it: the voucher split is the settlement truth, so every consumer that
+	// asks "how much was actually billed to the customer" must read PaidQuota.
+	Quota        int    `json:"quota"`
+	VoucherQuota int    `json:"voucher_quota" gorm:"default:0;index"`
+	PaidQuota    int    `json:"paid_quota" gorm:"default:0;index"`
+	ChannelId    int    `json:"channel_id" gorm:"index"`
+	ModelName    string `json:"model_name" gorm:"size:128"`
 	// PriceVersionId is the price version bound at pre-consume (P0-28); 0 means
 	// the charge predates versioning.
 	PriceVersionId int   `json:"price_version_id"`
@@ -47,10 +52,14 @@ func (BusinessConsumption) BeforeDelete(*gorm.DB) error {
 }
 
 type RecordBusinessConsumptionParams struct {
-	RequestId      string
-	UserId         int
-	TokenId        int
-	Quota          int
+	RequestId string
+	UserId    int
+	TokenId   int
+	Quota     int
+	// VoucherQuota is the part of Quota covered by rebate vouchers. PaidQuota is
+	// derived from Quota - VoucherQuota so the identity cannot drift, and it is
+	// what every cash/revenue/budget consumer must read.
+	VoucherQuota   int
 	ChannelId      int
 	ModelName      string
 	CreatedAt      int64
@@ -84,10 +93,10 @@ func ListCompanyConsumptionModelNames(companyID int) ([]string, error) {
 }
 
 type CompanyUsageSummary struct {
-	Last7DaysQuota  int64 `json:"last_7_days_quota"`
-	Last30DaysQuota int64 `json:"last_30_days_quota"`
-	Last30DaysCalls int64 `json:"last_30_days_calls"`
-	Last30DaysCredit int64 `json:"last_30_days_credit"`
+	Last7DaysQuota    int64 `json:"last_7_days_quota"`
+	Last30DaysQuota   int64 `json:"last_30_days_quota"`
+	Last30DaysCalls   int64 `json:"last_30_days_calls"`
+	Last30DaysCredit  int64 `json:"last_30_days_credit"`
 	NewProjects30Days int64 `json:"new_projects_30_days"`
 }
 
@@ -216,9 +225,12 @@ type RecordBusinessConsumptionAdjustmentParams struct {
 	UserId    int
 	TokenId   int
 	Quota     int
-	ChannelId int
-	ModelName string
-	CreatedAt int64
+	// VoucherQuota mirrors the adjustment's voucher share so a refund that only
+	// touched vouchers cannot inflate PaidQuota. It is signed like Quota.
+	VoucherQuota int
+	ChannelId    int
+	ModelName    string
+	CreatedAt    int64
 }
 
 // RecordBusinessConsumption records a project-scoped consumption association.
@@ -239,6 +251,10 @@ func RecordBusinessConsumption(params RecordBusinessConsumptionParams) error {
 	if params.Quota > common.MaxQuota {
 		return fmt.Errorf("%w: consumption quota is out of range", ErrBusinessProjectBudgetExceeded)
 	}
+	if params.VoucherQuota < 0 || params.VoucherQuota > params.Quota {
+		return fmt.Errorf("%w: voucher quota must be within the total quota", ErrBusinessProjectBudgetExceeded)
+	}
+	paidQuota := params.Quota - params.VoucherQuota
 
 	createdAt := params.CreatedAt
 	if createdAt <= 0 {
@@ -307,9 +323,14 @@ func RecordBusinessConsumption(params RecordBusinessConsumptionParams) error {
 
 		normalSettlement := project.BudgetQuota == 0
 		if project.BudgetQuota > 0 {
-			normalSettlement = reservationFound &&
-				reservation.Status == projectBudgetReservationStatusReserved &&
-				reservation.ReservedQuota >= params.Quota
+			// The reservation is a cash hold (vouchers never consume project
+			// budget), so the coverage check must compare against the cash share,
+			// not the total charge. A fully voucher-covered charge has nothing to
+			// hold and nothing to cover.
+			normalSettlement = paidQuota == 0 ||
+				(reservationFound &&
+					reservation.Status == projectBudgetReservationStatusReserved &&
+					reservation.ReservedQuota >= paidQuota)
 			overBudgetPendingReconcile = !normalSettlement
 		}
 
@@ -320,6 +341,8 @@ func RecordBusinessConsumption(params RecordBusinessConsumptionParams) error {
 			TokenId:        params.TokenId,
 			RequestId:      params.RequestId,
 			Quota:          params.Quota,
+			VoucherQuota:   params.VoucherQuota,
+			PaidQuota:      paidQuota,
 			ChannelId:      params.ChannelId,
 			ModelName:      params.ModelName,
 			PriceVersionId: params.PriceVersionId,
@@ -385,6 +408,16 @@ func RecordBusinessConsumptionAdjustment(params RecordBusinessConsumptionAdjustm
 	if params.Quota > common.MaxQuota || params.Quota < -common.MaxQuota {
 		return fmt.Errorf("%w: signed consumption adjustment is out of range", ErrBusinessProjectBudgetExceeded)
 	}
+	if params.VoucherQuota > common.MaxQuota || params.VoucherQuota < -common.MaxQuota {
+		return fmt.Errorf("%w: signed voucher adjustment is out of range", ErrBusinessProjectBudgetExceeded)
+	}
+	// Apply the same identity as an ordinary consumption: the voucher share can
+	// never exceed the total, in either direction.
+	if (params.Quota >= 0 && (params.VoucherQuota < 0 || params.VoucherQuota > params.Quota)) ||
+		(params.Quota < 0 && (params.VoucherQuota > 0 || params.VoucherQuota < params.Quota)) {
+		return fmt.Errorf("%w: voucher adjustment must be within the total adjustment", ErrBusinessProjectBudgetExceeded)
+	}
+	paidQuota := params.Quota - params.VoucherQuota
 
 	createdAt := params.CreatedAt
 	if createdAt <= 0 {
@@ -437,15 +470,17 @@ func RecordBusinessConsumptionAdjustment(params RecordBusinessConsumptionAdjustm
 		}
 
 		record := &BusinessConsumption{
-			CompanyId: project.CompanyId,
-			ProjectId: project.Id,
-			UserId:    params.UserId,
-			TokenId:   token.Id,
-			RequestId: params.RequestId,
-			Quota:     params.Quota,
-			ChannelId: params.ChannelId,
-			ModelName: params.ModelName,
-			CreatedAt: createdAt,
+			CompanyId:    project.CompanyId,
+			ProjectId:    project.Id,
+			UserId:       params.UserId,
+			TokenId:      token.Id,
+			RequestId:    params.RequestId,
+			Quota:        params.Quota,
+			VoucherQuota: params.VoucherQuota,
+			PaidQuota:    paidQuota,
+			ChannelId:    params.ChannelId,
+			ModelName:    params.ModelName,
+			CreatedAt:    createdAt,
 		}
 		if err := tx.Create(record).Error; err != nil {
 			return err

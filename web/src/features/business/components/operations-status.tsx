@@ -149,7 +149,11 @@ export function OperationsStatus(props: OperationsStatusProps) {
                     value={formatQuota(overviewQuery.data.consumed_quota)}
                   />
                   <Metric
-                    label={t('Revenue')}
+                    label={t('Voucher offset')}
+                    value={formatQuota(overviewQuery.data.voucher_quota)}
+                  />
+                  <Metric
+                    label={t('Settlement amount')}
                     value={formatQuota(overviewQuery.data.revenue_quota)}
                   />
                   <Metric

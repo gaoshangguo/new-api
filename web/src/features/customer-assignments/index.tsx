@@ -41,6 +41,10 @@ import { formatTimestamp } from '@/lib/format'
 import { api } from '@/lib/api'
 
 import { getSalesAccounts } from '../sales-accounts/api'
+import {
+  CompanyMembersDialog,
+  CreateCompanyDialog,
+} from '../business/components/company-management-dialogs'
 
 const route = getRouteApi('/_authenticated/business/customer-assignments')
 
@@ -114,6 +118,9 @@ export function CustomerAssignmentsPage() {
   const search = route.useSearch()
   const [salesId, setSalesId] = useState(search.sales ?? '')
   const [assignOpen, setAssignOpen] = useState(false)
+  const [createCompanyOpen, setCreateCompanyOpen] = useState(false)
+  const [membersCompany, setMembersCompany] =
+    useState<AssignedCompany | null>(null)
   const [historyCompany, setHistoryCompany] =
     useState<AssignedCompany | null>(null)
 
@@ -189,7 +196,14 @@ export function CustomerAssignmentsPage() {
       id: 'actions',
       header: t('Actions'),
       cell: (row) => (
-        <div className='flex justify-end'>
+        <div className='flex justify-end gap-2'>
+          <Button
+            variant='outline'
+            size='sm'
+            onClick={() => setMembersCompany(row)}
+          >
+            {t('Members')}
+          </Button>
           <Button
             variant='outline'
             size='sm'
@@ -210,6 +224,9 @@ export function CustomerAssignmentsPage() {
           {t('Customer assignment')}
         </SectionPageLayout.Title>
         <SectionPageLayout.Actions>
+          <Button size='sm' variant='outline' onClick={() => setCreateCompanyOpen(true)}>
+            {t('Create enterprise customer')}
+          </Button>
           <Button size='sm' disabled={!salesId} onClick={() => setAssignOpen(true)}>
             <Link2 className='size-4' />
             {t('Assign customers')}
@@ -293,6 +310,23 @@ export function CustomerAssignmentsPage() {
         company={historyCompany}
         onClose={() => setHistoryCompany(null)}
       />
+      <CreateCompanyDialog
+        open={createCompanyOpen}
+        onOpenChange={setCreateCompanyOpen}
+        onSaved={refresh}
+      />
+      {membersCompany ? (
+        <CompanyMembersDialog
+          open={membersCompany !== null}
+          onOpenChange={(open) => {
+            if (!open) setMembersCompany(null)
+          }}
+          companyId={membersCompany.id}
+          ownerUserId={membersCompany.owner_user_id}
+          companyName={membersCompany.name}
+          onSaved={refresh}
+        />
+      ) : null}
     </>
   )
 }

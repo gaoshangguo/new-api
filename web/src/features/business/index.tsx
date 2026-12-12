@@ -72,6 +72,11 @@ export function BusinessWorkbench() {
     BUSINESS_PERMISSION_RESOURCES.FINANCE,
     BUSINESS_PERMISSION_ACTIONS.READ
   )
+  const canReadVouchers = hasPermission(
+    currentUser,
+    BUSINESS_PERMISSION_RESOURCES.VOUCHER,
+    BUSINESS_PERMISSION_ACTIONS.READ
+  )
   const canViewProjects = canReadCompanies && canReadProjects
 
   return (
@@ -135,6 +140,33 @@ export function BusinessWorkbench() {
               <CardContent className='text-muted-foreground text-sm'>
                 {t(
                   'Adjustment requests remain pending until an authorized reviewer approves or rejects them.'
+                )}
+              </CardContent>
+            </Card>
+          )}
+          {canReadVouchers && (
+            <Card>
+              <CardHeader className='gap-3 sm:flex sm:flex-row sm:items-center sm:justify-between'>
+                <div>
+                  <CardTitle>{t('Rebate vouchers')}</CardTitle>
+                  <CardDescription>
+                    {t(
+                      'Record offline rebates, approve them, and settle months with vouchers excluded from the payable amount.'
+                    )}
+                  </CardDescription>
+                </div>
+                <Button
+                  size='sm'
+                  variant='outline'
+                  render={<a href='/finance/vouchers' />}
+                >
+                  {t('Open voucher center')}
+                  <ArrowRight className='size-4' />
+                </Button>
+              </CardHeader>
+              <CardContent className='text-muted-foreground text-sm'>
+                {t(
+                  'Vouchers are spent before cash and never count toward settlement amounts or rebate bases.'
                 )}
               </CardContent>
             </Card>

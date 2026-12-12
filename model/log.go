@@ -339,18 +339,22 @@ func RecordErrorLog(c *gin.Context, userId int, channelId int, modelName string,
 }
 
 type RecordConsumeLogParams struct {
-	ChannelId        int                    `json:"channel_id"`
-	PromptTokens     int                    `json:"prompt_tokens"`
-	CompletionTokens int                    `json:"completion_tokens"`
-	ModelName        string                 `json:"model_name"`
-	TokenName        string                 `json:"token_name"`
-	Quota            int                    `json:"quota"`
-	Content          string                 `json:"content"`
-	TokenId          int                    `json:"token_id"`
-	UseTimeSeconds   int                    `json:"use_time_seconds"`
-	IsStream         bool                   `json:"is_stream"`
-	Group            string                 `json:"group"`
-	Other            map[string]interface{} `json:"other"`
+	ChannelId        int    `json:"channel_id"`
+	PromptTokens     int    `json:"prompt_tokens"`
+	CompletionTokens int    `json:"completion_tokens"`
+	ModelName        string `json:"model_name"`
+	TokenName        string `json:"token_name"`
+	Quota            int    `json:"quota"`
+	// VoucherQuota is the part of Quota covered by rebate vouchers. The cash
+	// charge is Quota - VoucherQuota and is what the project projection and
+	// settlement read.
+	VoucherQuota   int                    `json:"voucher_quota"`
+	Content        string                 `json:"content"`
+	TokenId        int                    `json:"token_id"`
+	UseTimeSeconds int                    `json:"use_time_seconds"`
+	IsStream       bool                   `json:"is_stream"`
+	Group          string                 `json:"group"`
+	Other          map[string]interface{} `json:"other"`
 	// PriceVersionId is the price version bound at pre-consume (P0-28); 0 means
 	// the charge predates versioning.
 	PriceVersionId int `json:"price_version_id"`
@@ -376,6 +380,7 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 		UserId:         userId,
 		TokenId:        params.TokenId,
 		Quota:          params.Quota,
+		VoucherQuota:   params.VoucherQuota,
 		ChannelId:      params.ChannelId,
 		ModelName:      params.ModelName,
 		CreatedAt:      createdAt,

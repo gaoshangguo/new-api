@@ -31,6 +31,7 @@ import {
   ServerCog,
   Settings,
   Ticket,
+  TicketPercent,
   User,
   Users,
   Wallet,
@@ -40,6 +41,7 @@ import { useTranslation } from 'react-i18next'
 import type { SidebarData } from '@/components/layout/types'
 import {
   BUSINESS_PERMISSION_ACTIONS,
+  BUSINESS_PERMISSION_RESOURCES,
   BUSINESS_WORKBENCH_READ_RESOURCES,
 } from '@/features/business/types'
 import { hasPermission } from '@/lib/admin-permissions'
@@ -59,6 +61,11 @@ export function useSidebarData(): SidebarData {
     BUSINESS_WORKBENCH_READ_RESOURCES.some((resource) =>
       hasPermission(currentUser, resource, BUSINESS_PERMISSION_ACTIONS.READ)
     )
+  const canReadVouchers = hasPermission(
+    currentUser,
+    BUSINESS_PERMISSION_RESOURCES.VOUCHER,
+    BUSINESS_PERMISSION_ACTIONS.READ
+  )
 
   return {
     navGroups: [
@@ -156,6 +163,15 @@ export function useSidebarData(): SidebarData {
                   icon: Users,
                   requiredRole: ROLE.SUPER_ADMIN,
                 },
+                ...(canReadVouchers
+                  ? [
+                      {
+                        title: t('Rebate vouchers'),
+                        url: '/finance/vouchers',
+                        icon: TicketPercent,
+                      },
+                    ]
+                  : []),
               ],
             },
           ]

@@ -112,6 +112,11 @@ type TaskPrivateData struct {
 	TokenId        int                 `json:"token_id,omitempty"`        // 令牌 ID，用于令牌额度退款
 	NodeName       string              `json:"node_name,omitempty"`       // 发起任务的节点名，轮询结算阶段据此归属日志而非最后查询节点
 	BillingContext *TaskBillingContext `json:"billing_context,omitempty"` // 计费参数快照（用于轮询阶段重新计算）
+	// RequestId / VoucherQuota record the voucher hold of the submission so the
+	// polling stage can refund exactly the rebate portion. Voucher reservations
+	// are keyed by request id, which the task row does not otherwise carry.
+	RequestId    string `json:"request_id,omitempty"`
+	VoucherQuota int    `json:"voucher_quota,omitempty"`
 	// CallbackUrl / CallbackSecret 为客户提供的任务完成回调（P0-09）。
 	// 任务到达终态时，网关经 SSRF 防护以 HMAC-SHA256 签名投递
 	// TaskCallbackPayload 到 CallbackUrl（签名密钥优先用 CallbackSecret，

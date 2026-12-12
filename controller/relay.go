@@ -750,6 +750,8 @@ func RelayTask(c *gin.Context) {
 		task.PrivateData.BillingSource = relayInfo.BillingSource
 		task.PrivateData.SubscriptionId = relayInfo.SubscriptionId
 		task.PrivateData.TokenId = relayInfo.TokenId
+		task.PrivateData.RequestId = relayInfo.RequestId
+		task.PrivateData.VoucherQuota = relayInfo.VoucherSettledQuota
 		task.PrivateData.NodeName = common.NodeName
 		task.PrivateData.CallbackUrl = callbackURL
 		task.PrivateData.CallbackSecret = callbackSecret
