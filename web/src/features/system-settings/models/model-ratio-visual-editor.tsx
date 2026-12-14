@@ -84,6 +84,8 @@ type ModelRatioVisualEditorProps = {
   savedBillingExpr: string
   savedBillingDurationPrice: string
   savedBillingTokenPrice: string
+  savedBillingDurationPriceRef: string
+  savedBillingTokenPriceRef: string
   modelPrice: string
   modelRatio: string
   cacheRatio: string
@@ -96,6 +98,8 @@ type ModelRatioVisualEditorProps = {
   billingExpr: string
   billingDurationPrice: string
   billingTokenPrice: string
+  billingDurationPriceRef: string
+  billingTokenPriceRef: string
   candidateModelNames?: string[]
   candidateModelsLoading?: boolean
   filterMode?: 'all' | 'unset'
@@ -127,6 +131,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     savedBillingExpr,
     savedBillingDurationPrice,
     savedBillingTokenPrice,
+    savedBillingDurationPriceRef,
+    savedBillingTokenPriceRef,
     modelPrice,
     modelRatio,
     cacheRatio,
@@ -139,6 +145,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     billingExpr,
     billingDurationPrice,
     billingTokenPrice,
+    billingDurationPriceRef,
+    billingTokenPriceRef,
     candidateModelNames,
     candidateModelsLoading,
     filterMode = 'all',
@@ -216,6 +224,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       billingExpr: savedBillingExpr,
       billingDurationPrice: savedBillingDurationPrice,
       billingTokenPrice: savedBillingTokenPrice,
+      billingDurationPriceRef: savedBillingDurationPriceRef,
+      billingTokenPriceRef: savedBillingTokenPriceRef,
     })
     const draftRows = buildModelSnapshots({
       modelPrice,
@@ -230,6 +240,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       billingExpr,
       billingDurationPrice,
       billingTokenPrice,
+      billingDurationPriceRef,
+      billingTokenPriceRef,
     })
 
     const savedByName = new Map(savedRows.map((row) => [row.name, row]))
@@ -275,6 +287,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     savedBillingExpr,
     savedBillingDurationPrice,
     savedBillingTokenPrice,
+    savedBillingDurationPriceRef,
+    savedBillingTokenPriceRef,
     modelPrice,
     modelRatio,
     cacheRatio,
@@ -287,6 +301,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
     billingExpr,
     billingDurationPrice,
     billingTokenPrice,
+    billingDurationPriceRef,
+    billingTokenPriceRef,
   ])
 
   const modeCounts = useMemo(
@@ -339,6 +355,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
         audioCompletionRatio: editableModel.audioCompletionRatio,
         durationPrices: editableModel.durationPrices,
         tokenPrices: editableModel.tokenPrices,
+        durationPricesRefVideo: editableModel.durationPricesRefVideo,
+        tokenPricesRefVideo: editableModel.tokenPricesRefVideo,
         billingMode: editBillingMode,
         billingExpr: editableModel.billingExpr,
         requestRuleExpr: editableModel.requestRuleExpr,
@@ -418,6 +436,12 @@ const ModelRatioVisualEditorComponent = forwardRef<
       const billingTokenPriceMap = safeJsonParse<
         Record<string, Record<string, number>>
       >(billingTokenPrice, { fallback: {}, silent: true })
+      const billingDurationPriceRefMap = safeJsonParse<
+        Record<string, Record<string, number>>
+      >(billingDurationPriceRef, { fallback: {}, silent: true })
+      const billingTokenPriceRefMap = safeJsonParse<
+        Record<string, Record<string, number>>
+      >(billingTokenPriceRef, { fallback: {}, silent: true })
 
       delete priceMap[name]
       delete ratioMap[name]
@@ -431,6 +455,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       delete billingExprMap[name]
       delete billingDurationPriceMap[name]
       delete billingTokenPriceMap[name]
+      delete billingDurationPriceRefMap[name]
+      delete billingTokenPriceRefMap[name]
 
       onChange('ModelPrice', JSON.stringify(priceMap, null, 2))
       onChange('ModelRatio', JSON.stringify(ratioMap, null, 2))
@@ -459,6 +485,14 @@ const ModelRatioVisualEditorComponent = forwardRef<
         'billing_setting.billing_token_price',
         JSON.stringify(billingTokenPriceMap, null, 2)
       )
+      onChange(
+        'billing_setting.billing_duration_price_ref',
+        JSON.stringify(billingDurationPriceRefMap, null, 2)
+      )
+      onChange(
+        'billing_setting.billing_token_price_ref',
+        JSON.stringify(billingTokenPriceRefMap, null, 2)
+      )
 
       if (editData?.name === name) {
         setEditData(null)
@@ -479,6 +513,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       billingExpr,
       billingDurationPrice,
       billingTokenPrice,
+      billingDurationPriceRef,
+      billingTokenPriceRef,
       onChange,
       editData,
     ]
@@ -577,6 +613,12 @@ const ModelRatioVisualEditorComponent = forwardRef<
       const billingTokenPriceMap = safeJsonParse<
         Record<string, Record<string, number>>
       >(billingTokenPrice, { fallback: {}, silent: true })
+      const billingDurationPriceRefMap = safeJsonParse<
+        Record<string, Record<string, number>>
+      >(billingDurationPriceRef, { fallback: {}, silent: true })
+      const billingTokenPriceRefMap = safeJsonParse<
+        Record<string, Record<string, number>>
+      >(billingTokenPriceRef, { fallback: {}, silent: true })
 
       const setIfPresent = (
         target: Record<string, number>,
@@ -616,6 +658,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
         delete billingExprMap[name]
         delete billingDurationPriceMap[name]
         delete billingTokenPriceMap[name]
+        delete billingDurationPriceRefMap[name]
+        delete billingTokenPriceRefMap[name]
 
         if (data.billingMode === 'tiered_expr') {
           const combined = combineBillingExpr(
@@ -644,6 +688,11 @@ const ModelRatioVisualEditorComponent = forwardRef<
             billingModeMap[name] = 'per_duration'
             billingDurationPriceMap[name] = resolutionPriceMap(prices)
           }
+          const refPrices = data.durationPricesRefVideo
+          if (refPrices && Object.keys(refPrices).length > 0) {
+            billingModeMap[name] = 'per_duration'
+            billingDurationPriceRefMap[name] = resolutionPriceMap(refPrices)
+          }
           // Clear any conflicting ratio/price keys so the model is not double
           // billed as per-request or per-token.
           setIfPresent(priceMap, name, data.price)
@@ -659,6 +708,11 @@ const ModelRatioVisualEditorComponent = forwardRef<
           if (prices && Object.keys(prices).length > 0) {
             billingModeMap[name] = 'video_token'
             billingTokenPriceMap[name] = resolutionPriceMap(prices)
+          }
+          const refPrices = data.tokenPricesRefVideo
+          if (refPrices && Object.keys(refPrices).length > 0) {
+            billingModeMap[name] = 'video_token'
+            billingTokenPriceRefMap[name] = resolutionPriceMap(refPrices)
           }
           // Keep legacy price/ratio values as a fallback for multi-instance
           // config propagation delays; the backend checks billing_mode first.
@@ -710,6 +764,14 @@ const ModelRatioVisualEditorComponent = forwardRef<
         'billing_setting.billing_token_price',
         JSON.stringify(billingTokenPriceMap, null, 2)
       )
+      onChange(
+        'billing_setting.billing_duration_price_ref',
+        JSON.stringify(billingDurationPriceRefMap, null, 2)
+      )
+      onChange(
+        'billing_setting.billing_token_price_ref',
+        JSON.stringify(billingTokenPriceRefMap, null, 2)
+      )
     },
     [
       modelPrice,
@@ -724,6 +786,8 @@ const ModelRatioVisualEditorComponent = forwardRef<
       billingExpr,
       billingDurationPrice,
       billingTokenPrice,
+      billingDurationPriceRef,
+      billingTokenPriceRef,
       onChange,
     ]
   )
@@ -971,6 +1035,10 @@ export const ModelRatioVisualEditor = memo(
       prevProps.savedBillingDurationPrice ===
         nextProps.savedBillingDurationPrice &&
       prevProps.savedBillingTokenPrice === nextProps.savedBillingTokenPrice &&
+      prevProps.savedBillingDurationPriceRef ===
+        nextProps.savedBillingDurationPriceRef &&
+      prevProps.savedBillingTokenPriceRef ===
+        nextProps.savedBillingTokenPriceRef &&
       prevProps.modelPrice === nextProps.modelPrice &&
       prevProps.modelRatio === nextProps.modelRatio &&
       prevProps.cacheRatio === nextProps.cacheRatio &&
@@ -983,6 +1051,8 @@ export const ModelRatioVisualEditor = memo(
       prevProps.billingExpr === nextProps.billingExpr &&
       prevProps.billingDurationPrice === nextProps.billingDurationPrice &&
       prevProps.billingTokenPrice === nextProps.billingTokenPrice &&
+      prevProps.billingDurationPriceRef === nextProps.billingDurationPriceRef &&
+      prevProps.billingTokenPriceRef === nextProps.billingTokenPriceRef &&
       prevProps.candidateModelNames === nextProps.candidateModelNames &&
       prevProps.candidateModelsLoading === nextProps.candidateModelsLoading &&
       prevProps.filterMode === nextProps.filterMode &&

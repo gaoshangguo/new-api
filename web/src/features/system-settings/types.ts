@@ -220,6 +220,8 @@ export type ModelSettings = {
   'billing_setting.billing_expr': string
   'billing_setting.billing_duration_price': string
   'billing_setting.billing_token_price': string
+  'billing_setting.billing_duration_price_ref': string
+  'billing_setting.billing_token_price_ref': string
   'tool_price_setting.prices': string
   TopupGroupRatio: string
   GroupRatio: string
@@ -281,6 +283,8 @@ export type BillingSettings = {
   'billing_setting.billing_expr': string
   'billing_setting.billing_duration_price': string
   'billing_setting.billing_token_price': string
+  'billing_setting.billing_duration_price_ref': string
+  'billing_setting.billing_token_price_ref': string
   'tool_price_setting.prices': string
   TopupGroupRatio: string
   GroupRatio: string

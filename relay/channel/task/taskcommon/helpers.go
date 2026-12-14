@@ -95,3 +95,9 @@ func (BaseBilling) AdjustBillingOnSubmit(_ *relaycommon.RelayInfo, _ []byte) map
 func (BaseBilling) AdjustBillingOnComplete(_ *model.Task, _ *relaycommon.TaskInfo) int {
 	return 0
 }
+
+// SupportsReferenceVideoInput 默认声明不支持参考视频输入：适配器必须显式覆盖
+// 才能启用"有参考视频"价格，避免客户端伪造上游不会读取的媒体字段骗取低价。
+func (BaseBilling) SupportsReferenceVideoInput() bool {
+	return false
+}

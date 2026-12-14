@@ -285,7 +285,7 @@ export function formatDurationPriceSummary(
   usdExchangeRate = 1
 ): string {
   return formatResolutionPriceSummary(
-    model.billing_duration_price,
+    model.billing_duration_price ?? model.billing_duration_price_ref,
     showWithRecharge,
     priceRate,
     usdExchangeRate
@@ -295,6 +295,7 @@ export function formatDurationPriceSummary(
 /**
  * Format a compact per-1M-token price summary for video token billed models.
  * Uses the fallback price when configured, otherwise the first finite price.
+ * Falls back to the reference-video price table when no base price exists.
  */
 export function formatVideoTokenPriceSummary(
   model: PricingModel,
@@ -303,7 +304,7 @@ export function formatVideoTokenPriceSummary(
   usdExchangeRate = 1
 ): string {
   return formatResolutionPriceSummary(
-    model.billing_token_price,
+    model.billing_token_price ?? model.billing_token_price_ref,
     showWithRecharge,
     priceRate,
     usdExchangeRate

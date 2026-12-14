@@ -50,6 +50,8 @@ export type ModelPricingSnapshotInput = {
   billingExpr: string
   billingDurationPrice: string
   billingTokenPrice?: string
+  billingDurationPriceRef?: string
+  billingTokenPriceRef?: string
 }
 
 export type ModelPricingSnapshot = {
@@ -64,6 +66,8 @@ export type ModelPricingSnapshot = {
   audioCompletionRatio?: string
   durationPrices?: Partial<Record<DurationResolutionKey, string>>
   tokenPrices?: Partial<Record<DurationResolutionKey, string>>
+  durationPricesRefVideo?: Partial<Record<DurationResolutionKey, string>>
+  tokenPricesRefVideo?: Partial<Record<DurationResolutionKey, string>>
   billingMode?: string
   billingExpr?: string
   requestRuleExpr?: string
@@ -145,26 +149,34 @@ export const getPriceSummary = (
       : t('Unset price')
   }
   if (row.billingMode === 'per-duration') {
+    // Fall back to the reference-video table when only that variant is priced.
+    const prices = row.durationPrices
+    const hasBase = DURATION_RESOLUTION_KEYS.some((key) =>
+      hasPricingValue(prices?.[key])
+    )
+    const effective = hasBase ? prices : row.durationPricesRefVideo
     const entries = DURATION_RESOLUTION_KEYS.filter((key) =>
-      hasPricingValue(row.durationPrices?.[key])
+      hasPricingValue(effective?.[key])
     )
     if (entries.length === 0) return t('Unset price')
     return entries
-      .map((key) => `${key} ${formatPrice(row.durationPrices?.[key], display)}`)
+      .map((key) => `${key} ${formatPrice(effective?.[key], display)}`)
       .join(' · ')
   }
 
   if (row.billingMode === 'video-token') {
-    const entries = DURATION_RESOLUTION_KEYS.filter((key) =>
+    const hasBase = DURATION_RESOLUTION_KEYS.some((key) =>
       hasPricingValue(row.tokenPrices?.[key])
+    )
+    const effective = hasBase ? row.tokenPrices : row.tokenPricesRefVideo
+    const entries = DURATION_RESOLUTION_KEYS.filter((key) =>
+      hasPricingValue(effective?.[key])
     )
     if (entries.length === 0) return t('Unset price')
     return entries
       .map(
         (key) =>
-          `${key} ${formatPrice(row.tokenPrices?.[key], display)}/${t(
-            '1M tokens'
-          )}`
+          `${key} ${formatPrice(effective?.[key], display)}/${t('1M tokens')}`
       )
       .join(' · ')
   }
@@ -247,6 +259,8 @@ export const buildModelSnapshots = ({
   billingExpr,
   billingDurationPrice,
   billingTokenPrice,
+  billingDurationPriceRef,
+  billingTokenPriceRef,
 }: ModelPricingSnapshotInput): ModelPricingSnapshot[] => {
   const priceMap = safeJsonParse<Record<string, number>>(modelPrice, {
     fallback: {},
@@ -294,6 +308,18 @@ export const buildModelSnapshots = ({
   const billingTokenPriceMap = safeJsonParse<
     Record<string, Record<string, number>>
   >(billingTokenPrice, { fallback: {}, context: 'billing token price' })
+  const billingDurationPriceRefMap = safeJsonParse<
+    Record<string, Record<string, number>>
+  >(billingDurationPriceRef, {
+    fallback: {},
+    context: 'billing duration price with reference video',
+  })
+  const billingTokenPriceRefMap = safeJsonParse<
+    Record<string, Record<string, number>>
+  >(billingTokenPriceRef, {
+    fallback: {},
+    context: 'billing token price with reference video',
+  })
 
   const modelNames = new Set([
     ...Object.keys(priceMap),
@@ -308,7 +334,20 @@ export const buildModelSnapshots = ({
     ...Object.keys(billingExprMap),
     ...Object.keys(billingDurationPriceMap),
     ...Object.keys(billingTokenPriceMap),
+    ...Object.keys(billingDurationPriceRefMap),
+    ...Object.keys(billingTokenPriceRefMap),
   ])
+
+  const toPriceRecord = (raw?: Record<string, number>) => {
+    const prices: Partial<Record<DurationResolutionKey, string>> = {}
+    if (!raw) return prices
+    DURATION_RESOLUTION_KEYS.forEach((key) => {
+      if (raw[key] != null) {
+        prices[key] = String(raw[key])
+      }
+    })
+    return prices
+  }
 
   return [...modelNames].map((name) => {
     const price = priceMap[name]?.toString() || ''
@@ -319,24 +358,12 @@ export const buildModelSnapshots = ({
     const image = imageMap[name]?.toString() || ''
     const audio = audioMap[name]?.toString() || ''
     const audioCompletion = audioCompletionMap[name]?.toString() || ''
-    const rawDurationPrices = billingDurationPriceMap[name]
-    const durationPrices: Partial<Record<DurationResolutionKey, string>> = {}
-    if (rawDurationPrices) {
-      DURATION_RESOLUTION_KEYS.forEach((key) => {
-        if (rawDurationPrices[key] != null) {
-          durationPrices[key] = String(rawDurationPrices[key])
-        }
-      })
-    }
-    const rawTokenPrices = billingTokenPriceMap[name]
-    const tokenPrices: Partial<Record<DurationResolutionKey, string>> = {}
-    if (rawTokenPrices) {
-      DURATION_RESOLUTION_KEYS.forEach((key) => {
-        if (rawTokenPrices[key] != null) {
-          tokenPrices[key] = String(rawTokenPrices[key])
-        }
-      })
-    }
+    const durationPrices = toPriceRecord(billingDurationPriceMap[name])
+    const tokenPrices = toPriceRecord(billingTokenPriceMap[name])
+    const durationPricesRefVideo = toPriceRecord(
+      billingDurationPriceRefMap[name]
+    )
+    const tokenPricesRefVideo = toPriceRecord(billingTokenPriceRefMap[name])
 
     const modeForModel = billingModeMap[name]
     if (modeForModel === 'tiered_expr') {
@@ -358,6 +385,8 @@ export const buildModelSnapshots = ({
         audioCompletionRatio: audioCompletion,
         durationPrices,
         tokenPrices,
+        durationPricesRefVideo,
+        tokenPricesRefVideo,
         hasConflict: false,
       }
     }
@@ -376,6 +405,8 @@ export const buildModelSnapshots = ({
         audioCompletionRatio: audioCompletion,
         durationPrices,
         tokenPrices,
+        durationPricesRefVideo,
+        tokenPricesRefVideo,
         hasConflict: false,
       }
     }
@@ -394,6 +425,8 @@ export const buildModelSnapshots = ({
         audioCompletionRatio: audioCompletion,
         durationPrices,
         tokenPrices,
+        durationPricesRefVideo,
+        tokenPricesRefVideo,
         hasConflict: false,
       }
     }
@@ -426,6 +459,18 @@ export const buildModelSnapshots = ({
 
 export const getSnapshotSignature = (snapshot?: ModelPricingSnapshot) => {
   if (!snapshot) return ''
+  const normalizePrices = (
+    prices?: Partial<Record<DurationResolutionKey, string>>
+  ) =>
+    prices
+      ? DURATION_RESOLUTION_KEYS.reduce(
+          (acc, key) => {
+            acc[key] = prices[key] || ''
+            return acc
+          },
+          {} as Record<DurationResolutionKey, string>
+        )
+      : {}
   return JSON.stringify({
     price: snapshot.price || '',
     ratio: snapshot.ratio || '',
@@ -435,24 +480,10 @@ export const getSnapshotSignature = (snapshot?: ModelPricingSnapshot) => {
     imageRatio: snapshot.imageRatio || '',
     audioRatio: snapshot.audioRatio || '',
     audioCompletionRatio: snapshot.audioCompletionRatio || '',
-    durationPrices: snapshot.durationPrices
-      ? DURATION_RESOLUTION_KEYS.reduce(
-          (acc, key) => {
-            acc[key] = snapshot.durationPrices?.[key] || ''
-            return acc
-          },
-          {} as Record<DurationResolutionKey, string>
-        )
-      : {},
-    tokenPrices: snapshot.tokenPrices
-      ? DURATION_RESOLUTION_KEYS.reduce(
-          (acc, key) => {
-            acc[key] = snapshot.tokenPrices?.[key] || ''
-            return acc
-          },
-          {} as Record<DurationResolutionKey, string>
-        )
-      : {},
+    durationPrices: normalizePrices(snapshot.durationPrices),
+    tokenPrices: normalizePrices(snapshot.tokenPrices),
+    durationPricesRefVideo: normalizePrices(snapshot.durationPricesRefVideo),
+    tokenPricesRefVideo: normalizePrices(snapshot.tokenPricesRefVideo),
     billingMode: snapshot.billingMode || 'per-token',
     billingExpr: snapshot.billingExpr || '',
     requestRuleExpr: snapshot.requestRuleExpr || '',

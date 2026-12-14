@@ -23,10 +23,10 @@ import { PricingSection } from '../general/pricing-section'
 import { QuotaSettingsSection } from '../general/quota-settings-section'
 import { PaymentSettingsSection } from '../integrations/payment-settings-section'
 import { RatioSettingsCard } from '../models/ratio-settings-card'
-import { PriceVersionSection } from './price-version-section'
-import { UserModelRatioSection } from './user-model-ratio-section'
 import type { BillingSettings } from '../types'
 import { createSectionRegistry } from '../utils/section-registry'
+import { PriceVersionSection } from './price-version-section'
+import { UserModelRatioSection } from './user-model-ratio-section'
 
 const getModelDefaults = (settings: BillingSettings) => ({
   ModelPrice: settings.ModelPrice,
@@ -42,6 +42,9 @@ const getModelDefaults = (settings: BillingSettings) => ({
   BillingExpr: settings['billing_setting.billing_expr'],
   BillingDurationPrice: settings['billing_setting.billing_duration_price'],
   BillingTokenPrice: settings['billing_setting.billing_token_price'],
+  BillingDurationPriceRef:
+    settings['billing_setting.billing_duration_price_ref'],
+  BillingTokenPriceRef: settings['billing_setting.billing_token_price_ref'],
 })
 
 const getGroupDefaults = (settings: BillingSettings) => ({
@@ -142,7 +145,9 @@ const BILLING_SECTIONS = [
   {
     id: 'price-versions',
     titleKey: 'Price Versions',
-    build: (settings: BillingSettings) => <PriceVersionSection settings={settings} />,
+    build: (settings: BillingSettings) => (
+      <PriceVersionSection settings={settings} />
+    ),
   },
   {
     id: 'payment',

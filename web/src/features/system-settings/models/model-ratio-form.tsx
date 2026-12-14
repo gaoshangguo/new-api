@@ -61,6 +61,8 @@ type ModelFormValues = {
   BillingExpr: string
   BillingDurationPrice: string
   BillingTokenPrice: string
+  BillingDurationPriceRef: string
+  BillingTokenPriceRef: string
 }
 
 type ModelRatioFormProps = {
@@ -279,6 +281,8 @@ export const ModelRatioForm = memo(function ModelRatioForm({
               savedBillingExpr={savedValues.BillingExpr}
               savedBillingDurationPrice={savedValues.BillingDurationPrice}
               savedBillingTokenPrice={savedValues.BillingTokenPrice}
+              savedBillingDurationPriceRef={savedValues.BillingDurationPriceRef}
+              savedBillingTokenPriceRef={savedValues.BillingTokenPriceRef}
               modelPrice={form.watch('ModelPrice')}
               modelRatio={form.watch('ModelRatio')}
               cacheRatio={form.watch('CacheRatio')}
@@ -291,6 +295,8 @@ export const ModelRatioForm = memo(function ModelRatioForm({
               billingExpr={form.watch('BillingExpr')}
               billingDurationPrice={form.watch('BillingDurationPrice')}
               billingTokenPrice={form.watch('BillingTokenPrice')}
+              billingDurationPriceRef={form.watch('BillingDurationPriceRef')}
+              billingTokenPriceRef={form.watch('BillingTokenPriceRef')}
               candidateModelNames={
                 isUnsetVariant ? enabledModelsQuery.data?.data : undefined
               }

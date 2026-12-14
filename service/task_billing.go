@@ -54,6 +54,9 @@ func LogTaskConsumption(c *gin.Context, info *relaycommon.RelayInfo) {
 		other["token_price"] = spec.TokenPrice
 		other["token_source"] = "estimate"
 	}
+	if info.HasReferenceVideo {
+		other["has_reference_video"] = true
+	}
 	// 记录客户端使用的别名：用户侧日志展示别名而不是真实目标模型名。
 	if info.AliasName != "" {
 		other["alias_name"] = info.AliasName
@@ -181,6 +184,9 @@ func taskBillingOther(task *model.Task) map[string]interface{} {
 		}
 		if bc.EstimatedTokens > 0 {
 			other["video_tokens"] = bc.EstimatedTokens
+		}
+		if bc.HasReferenceVideo {
+			other["has_reference_video"] = true
 		}
 	}
 	props := task.Properties

@@ -174,6 +174,10 @@ type RelayInfo struct {
 	// 帧率、时长、估算 token 与冻结单价）。仅在 billing_mode = video_token 时非 nil。
 	VideoBillingSpec *VideoBillingSpec
 
+	// HasReferenceVideo 标记本次任务请求是否携带参考视频输入。
+	// 按时长/视频 token 计费按它选择基础价表还是参考视频价表。
+	HasReferenceVideo bool
+
 	// QuotaClamp is set (non-nil) when a quota conversion saturated at the
 	// int32 bound (or NaN fallback) while computing this request's charge.
 	// It is surfaced onto the consume/task log's admin_info for auditing.

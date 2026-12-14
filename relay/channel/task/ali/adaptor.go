@@ -472,7 +472,7 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 				resolution = r
 			}
 		}
-		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, resolution); ok && ratio != 1.0 {
+		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, resolution, info.HasReferenceVideo); ok && ratio != 1.0 {
 			otherRatios["resolution"] = ratio
 		}
 		return otherRatios

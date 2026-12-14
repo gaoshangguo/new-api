@@ -61,6 +61,12 @@ type TaskAdaptor interface {
 	// Return 0 to keep the pre-charged amount unchanged.
 	AdjustBillingOnComplete(task *model.Task, taskResult *relaycommon.TaskInfo) int
 
+	// SupportsReferenceVideoInput 声明该适配器是否真的会把参考视频媒体转发给
+	// 上游生成流程。只有返回 true 时，请求里的视频媒体才会触发"有参考视频"
+	// 价格；默认（不实现该接口）按不支持处理。
+	// 这是计费安全边界：不能让客户端通过塞入上游根本不读取的字段换取低价。
+	SupportsReferenceVideoInput() bool
+
 	// ── Request / Response ───────────────────────────────────────────
 
 	BuildRequestURL(info *relaycommon.RelayInfo) (string, error)

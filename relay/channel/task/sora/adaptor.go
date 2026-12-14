@@ -126,7 +126,7 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 
 	// 按时长计费：分辨率单价从配置读取，不再依赖硬编码尺寸倍率。
 	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModePerDuration {
-		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, size); ok && ratio != 1.0 {
+		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, size, info.HasReferenceVideo); ok && ratio != 1.0 {
 			ratios["resolution"] = ratio
 		}
 		return ratios

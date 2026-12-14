@@ -3,6 +3,7 @@ package common
 import (
 	"testing"
 
+	taskdto "github.com/QuantumNous/new-api/dto"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -103,4 +104,86 @@ func TestVideoBillingSpecSetSecondsRecomputesTokens(t *testing.T) {
 	spec.SetSeconds(10)
 	assert.Equal(t, int64(10), spec.Seconds)
 	assert.Equal(t, int64(486000), spec.EstimatedTokens)
+}
+
+func TestHasReferenceVideoInput(t *testing.T) {
+	tests := []struct {
+		name string
+		req  TaskSubmitReq
+		want bool
+	}{
+		{
+			name: "metadata content video_url item",
+			req: TaskSubmitReq{Metadata: map[string]interface{}{
+				"content": []interface{}{
+					map[string]interface{}{"type": "text", "text": "hi"},
+					map[string]interface{}{"type": "video_url", "video_url": map[string]interface{}{"url": "https://v/ref.mp4"}},
+				},
+			}},
+			want: true,
+		},
+		{
+			name: "wand content video_url item",
+			req: TaskSubmitReq{WandContent: []taskdto.WandVideoContent{
+				{Type: "video_url", Role: "reference_video", VideoURL: &taskdto.WandMediaURL{URL: "asset://a1"}},
+			}},
+			want: true,
+		},
+		{
+			name: "metadata references alone must not count",
+			// 只有 WAND 中间件会把 references 物化成 content，适配器本身并不读取；
+			// 单独伪造 references 不能换来参考视频价格。
+			req: TaskSubmitReq{Metadata: map[string]interface{}{
+				"references": []interface{}{
+					map[string]interface{}{"asset_id": "a1", "role": "reference_video"},
+				},
+			}},
+			want: false,
+		},
+		{
+			name: "loose metadata video_url must not count",
+			// 上游适配器不会读取该字段，允许它计费将构成价格绕过。
+			req:  TaskSubmitReq{Metadata: map[string]interface{}{"video_url": "https://v/ref.mp4"}},
+			want: false,
+		},
+		{
+			name: "empty video_url field is ignored",
+			req: TaskSubmitReq{Metadata: map[string]interface{}{
+				"content": []interface{}{
+					map[string]interface{}{"type": "video_url", "video_url": map[string]interface{}{"url": "  "}},
+				},
+			}},
+			want: false,
+		},
+		{
+			name: "image only request",
+			req: TaskSubmitReq{
+				Images: []string{"https://img/1.png"},
+				Metadata: map[string]interface{}{
+					"content": []interface{}{
+						map[string]interface{}{"type": "image_url", "image_url": map[string]interface{}{"url": "https://img/1.png"}},
+					},
+				},
+			},
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, HasReferenceVideoInput(tt.req))
+		})
+	}
+}
+
+func TestResolveVideoBillingSpecRecordsReferenceVideo(t *testing.T) {
+	spec := ResolveVideoBillingSpec(TaskSubmitReq{
+		Size:     "1280x720",
+		Duration: 5,
+		Metadata: map[string]interface{}{
+			"content": []interface{}{
+				map[string]interface{}{"type": "video_url", "video_url": map[string]interface{}{"url": "https://v/ref.mp4"}},
+			},
+		},
+	})
+	assert.True(t, spec.HasReferenceVideo)
 }

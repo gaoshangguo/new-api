@@ -737,11 +737,11 @@ function PriceSection(props: {
 
   if (
     props.model.billing_mode === 'video_token' &&
-    props.model.billing_token_price != null &&
-    Object.keys(props.model.billing_token_price).length > 0
+    ((props.model.billing_token_price != null &&
+      Object.keys(props.model.billing_token_price).length > 0) ||
+      (props.model.billing_token_price_ref != null &&
+        Object.keys(props.model.billing_token_price_ref).length > 0))
   ) {
-    const prices = props.model.billing_token_price
-    const entries = Object.entries(prices)
     const formatted = (value: number) =>
       formatCurrencyFromUSD(
         props.showRechargePrice
@@ -749,38 +749,58 @@ function PriceSection(props: {
           : value,
         { digitsLarge: 4, digitsSmall: 4, abbreviate: false }
       )
+    const renderTable = (prices: Record<string, number>) => (
+      <div className='bg-muted/20 rounded-lg border'>
+        {Object.entries(prices).map(([resolution, price]) => (
+          <div
+            key={resolution}
+            className='flex items-baseline justify-between gap-4 border-b px-3 py-2 last:border-b-0'
+          >
+            <span className='text-muted-foreground text-sm'>
+              {resolution === 'default' ? t('Fallback price') : resolution}
+            </span>
+            <span className='text-foreground font-mono text-sm font-semibold tabular-nums'>
+              {formatted(price)}
+              <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
+                / {t('1M tokens')}
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+    )
     return (
       <section>
         <SectionTitle>{t('Base Price')}</SectionTitle>
-        <div className='bg-muted/20 rounded-lg border'>
-          {entries.map(([resolution, price]) => (
-            <div
-              key={resolution}
-              className='flex items-baseline justify-between gap-4 border-b px-3 py-2 last:border-b-0'
-            >
-              <span className='text-muted-foreground text-sm'>
-                {resolution === 'default' ? t('Fallback price') : resolution}
-              </span>
-              <span className='text-foreground font-mono text-sm font-semibold tabular-nums'>
-                {formatted(price)}
-                <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
-                  / {t('1M tokens')}
-                </span>
-              </span>
+        {props.model.billing_token_price != null &&
+          Object.keys(props.model.billing_token_price).length > 0 && (
+            <div className='space-y-2'>
+              <div className='text-muted-foreground text-xs'>
+                {t('Without reference video')}
+              </div>
+              {renderTable(props.model.billing_token_price)}
             </div>
-          ))}
-        </div>
+          )}
+        {props.model.billing_token_price_ref != null &&
+          Object.keys(props.model.billing_token_price_ref).length > 0 && (
+            <div className='mt-4 space-y-2'>
+              <div className='text-muted-foreground text-xs'>
+                {t('With reference video')}
+              </div>
+              {renderTable(props.model.billing_token_price_ref)}
+            </div>
+          )}
       </section>
     )
   }
 
   if (
     props.model.billing_mode === 'per_duration' &&
-    props.model.billing_duration_price != null &&
-    Object.keys(props.model.billing_duration_price).length > 0
+    ((props.model.billing_duration_price != null &&
+      Object.keys(props.model.billing_duration_price).length > 0) ||
+      (props.model.billing_duration_price_ref != null &&
+        Object.keys(props.model.billing_duration_price_ref).length > 0))
   ) {
-    const prices = props.model.billing_duration_price
-    const entries = Object.entries(prices)
     const formatted = (value: number) =>
       formatCurrencyFromUSD(
         props.showRechargePrice
@@ -788,27 +808,47 @@ function PriceSection(props: {
           : value,
         { digitsLarge: 4, digitsSmall: 4, abbreviate: false }
       )
+    const renderTable = (prices: Record<string, number>) => (
+      <div className='bg-muted/20 rounded-lg border'>
+        {Object.entries(prices).map(([resolution, price]) => (
+          <div
+            key={resolution}
+            className='flex items-baseline justify-between gap-4 border-b px-3 py-2 last:border-b-0'
+          >
+            <span className='text-muted-foreground text-sm'>
+              {resolution === 'default' ? t('Fallback price') : resolution}
+            </span>
+            <span className='text-foreground font-mono text-sm font-semibold tabular-nums'>
+              {formatted(price)}
+              <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
+                / {t('second')}
+              </span>
+            </span>
+          </div>
+        ))}
+      </div>
+    )
     return (
       <section>
         <SectionTitle>{t('Base Price')}</SectionTitle>
-        <div className='bg-muted/20 rounded-lg border'>
-          {entries.map(([resolution, price]) => (
-            <div
-              key={resolution}
-              className='flex items-baseline justify-between gap-4 border-b px-3 py-2 last:border-b-0'
-            >
-              <span className='text-muted-foreground text-sm'>
-                {resolution === 'default' ? t('Fallback price') : resolution}
-              </span>
-              <span className='text-foreground font-mono text-sm font-semibold tabular-nums'>
-                {formatted(price)}
-                <span className='text-muted-foreground/40 ml-1 text-xs font-normal'>
-                  / {t('second')}
-                </span>
-              </span>
+        {props.model.billing_duration_price != null &&
+          Object.keys(props.model.billing_duration_price).length > 0 && (
+            <div className='space-y-2'>
+              <div className='text-muted-foreground text-xs'>
+                {t('Without reference video')}
+              </div>
+              {renderTable(props.model.billing_duration_price)}
             </div>
-          ))}
-        </div>
+          )}
+        {props.model.billing_duration_price_ref != null &&
+          Object.keys(props.model.billing_duration_price_ref).length > 0 && (
+            <div className='mt-4 space-y-2'>
+              <div className='text-muted-foreground text-xs'>
+                {t('With reference video')}
+              </div>
+              {renderTable(props.model.billing_duration_price_ref)}
+            </div>
+          )}
       </section>
     )
   }

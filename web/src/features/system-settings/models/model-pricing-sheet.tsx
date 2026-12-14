@@ -61,10 +61,13 @@ import { cn } from '@/lib/utils'
 
 import {
   DURATION_PRICE_FIELD_BY_KEY,
+  DURATION_PRICE_REF_FIELD_BY_KEY,
   DURATION_RESOLUTION_KEYS,
   EMPTY_LANE_ENABLED,
   EMPTY_LANE_PRICES,
+  PRICE_VARIANT_FIELD_MAPS,
   TOKEN_PRICE_FIELD_BY_KEY,
+  TOKEN_PRICE_REF_FIELD_BY_KEY,
   buildPreviewRows,
   createInitialLaneState,
   createModelPricingSchema,
@@ -79,12 +82,14 @@ import {
   type LaneKey,
   type ModelPricingFormValues,
   type ModelRatioData,
+  type PriceVariant,
   type PricingMode,
 } from './model-pricing-core'
 import {
   CurrencyPriceInput,
   PriceInput,
   PriceLane,
+  PriceVariantSwitcher,
 } from './model-pricing-inputs'
 import { usePricingCurrency } from './pricing-currency'
 import { formatPricingNumber } from './pricing-format'
@@ -154,6 +159,10 @@ export const ModelPricingEditorPanel = forwardRef<
   const { t } = useTranslation()
   const currency = usePricingCurrency()
   const [pricingMode, setPricingMode] = useState<PricingMode>('per-token')
+  const [durationPriceVariant, setDurationPriceVariant] =
+    useState<PriceVariant>('base')
+  const [tokenPriceVariant, setTokenPriceVariant] =
+    useState<PriceVariant>('base')
   const [promptPrice, setPromptPrice] = useState('')
   const [lanePrices, setLanePrices] = useState<Record<LaneKey, string>>({
     ...EMPTY_LANE_PRICES,
@@ -186,6 +195,14 @@ export const ModelPricingEditorPanel = forwardRef<
       tokenPrice1080p: '',
       tokenPrice4k: '',
       tokenPriceDefault: '',
+      durationPriceRef720p: '',
+      durationPriceRef1080p: '',
+      durationPriceRef4k: '',
+      durationPriceRefDefault: '',
+      tokenPriceRef720p: '',
+      tokenPriceRef1080p: '',
+      tokenPriceRef4k: '',
+      tokenPriceRefDefault: '',
     },
   })
 
@@ -211,6 +228,14 @@ export const ModelPricingEditorPanel = forwardRef<
         tokenPrice1080p: editData.tokenPrices?.['1080p'] || '',
         tokenPrice4k: editData.tokenPrices?.['4k'] || '',
         tokenPriceDefault: editData.tokenPrices?.default || '',
+        durationPriceRef720p: editData.durationPricesRefVideo?.['720p'] || '',
+        durationPriceRef1080p: editData.durationPricesRefVideo?.['1080p'] || '',
+        durationPriceRef4k: editData.durationPricesRefVideo?.['4k'] || '',
+        durationPriceRefDefault: editData.durationPricesRefVideo?.default || '',
+        tokenPriceRef720p: editData.tokenPricesRefVideo?.['720p'] || '',
+        tokenPriceRef1080p: editData.tokenPricesRefVideo?.['1080p'] || '',
+        tokenPriceRef4k: editData.tokenPricesRefVideo?.['4k'] || '',
+        tokenPriceRefDefault: editData.tokenPricesRefVideo?.default || '',
       })
       let nextMode: PricingMode
       if (editData.billingMode === 'tiered_expr') {
@@ -246,12 +271,22 @@ export const ModelPricingEditorPanel = forwardRef<
         tokenPrice1080p: '',
         tokenPrice4k: '',
         tokenPriceDefault: '',
+        durationPriceRef720p: '',
+        durationPriceRef1080p: '',
+        durationPriceRef4k: '',
+        durationPriceRefDefault: '',
+        tokenPriceRef720p: '',
+        tokenPriceRef1080p: '',
+        tokenPriceRef4k: '',
+        tokenPriceRefDefault: '',
       })
       setPricingMode('per-token')
       setBillingExpr('')
       setRequestRuleExpr('')
     }
 
+    setDurationPriceVariant('base')
+    setTokenPriceVariant('base')
     setPromptPrice(nextLaneState.promptPrice)
     setLanePrices(nextLaneState.prices)
     setLaneEnabled(nextLaneState.enabled)
@@ -434,9 +469,37 @@ export const ModelPricingEditorPanel = forwardRef<
           form.getValues(DURATION_PRICE_FIELD_BY_KEY[key])
         )
         return price !== null && price > 0
+      }) &&
+      !DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(
+          form.getValues(DURATION_PRICE_REF_FIELD_BY_KEY[key])
+        )
+        return price !== null && price > 0
       })
     ) {
       nextWarnings.push(t('At least one duration price is required.'))
+    }
+
+    if (
+      pricingMode === 'per-duration' &&
+      !DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(
+          form.getValues(DURATION_PRICE_FIELD_BY_KEY[key])
+        )
+        return price !== null && price > 0
+      }) &&
+      DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(
+          form.getValues(DURATION_PRICE_REF_FIELD_BY_KEY[key])
+        )
+        return price !== null && price > 0
+      })
+    ) {
+      nextWarnings.push(
+        t(
+          'Requests without a reference video have no price and will be rejected. Add at least one price without reference video.'
+        )
+      )
     }
 
     if (
@@ -446,9 +509,37 @@ export const ModelPricingEditorPanel = forwardRef<
           form.getValues(TOKEN_PRICE_FIELD_BY_KEY[key])
         )
         return price !== null && price > 0
+      }) &&
+      !DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(
+          form.getValues(TOKEN_PRICE_REF_FIELD_BY_KEY[key])
+        )
+        return price !== null && price > 0
       })
     ) {
       nextWarnings.push(t('At least one token price is required.'))
+    }
+
+    if (
+      pricingMode === 'video-token' &&
+      !DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(
+          form.getValues(TOKEN_PRICE_FIELD_BY_KEY[key])
+        )
+        return price !== null && price > 0
+      }) &&
+      DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(
+          form.getValues(TOKEN_PRICE_REF_FIELD_BY_KEY[key])
+        )
+        return price !== null && price > 0
+      })
+    ) {
+      nextWarnings.push(
+        t(
+          'Requests without a reference video have no price and will be rejected. Add at least one price without reference video.'
+        )
+      )
     }
 
     if (
@@ -475,34 +566,34 @@ export const ModelPricingEditorPanel = forwardRef<
   }, [editData, form, laneEnabled, lanePrices, pricingMode, promptPrice, t])
 
   const validatePricingValues = useCallback(() => {
-    if (pricingMode === 'per-duration') {
-      const hasValidPrice = DURATION_RESOLUTION_KEYS.some((key) => {
-        const price = toNumberOrNull(
-          form.getValues(DURATION_PRICE_FIELD_BY_KEY[key])
-        )
+    const hasPositivePrice = (
+      fields: Record<DurationResolutionKey, keyof ModelPricingFormValues>
+    ) =>
+      DURATION_RESOLUTION_KEYS.some((key) => {
+        const price = toNumberOrNull(form.getValues(fields[key]))
         return price !== null && price > 0
       })
-      if (!hasValidPrice) {
-        form.setError('durationPriceDefault', {
-          message: t('At least one duration price is required.'),
-        })
-        return false
-      }
+
+    if (
+      pricingMode === 'per-duration' &&
+      !hasPositivePrice(DURATION_PRICE_FIELD_BY_KEY) &&
+      !hasPositivePrice(DURATION_PRICE_REF_FIELD_BY_KEY)
+    ) {
+      form.setError('durationPriceDefault', {
+        message: t('At least one duration price is required.'),
+      })
+      return false
     }
 
-    if (pricingMode === 'video-token') {
-      const hasValidPrice = DURATION_RESOLUTION_KEYS.some((key) => {
-        const price = toNumberOrNull(
-          form.getValues(TOKEN_PRICE_FIELD_BY_KEY[key])
-        )
-        return price !== null && price > 0
+    if (
+      pricingMode === 'video-token' &&
+      !hasPositivePrice(TOKEN_PRICE_FIELD_BY_KEY) &&
+      !hasPositivePrice(TOKEN_PRICE_REF_FIELD_BY_KEY)
+    ) {
+      form.setError('tokenPriceDefault', {
+        message: t('At least one token price is required.'),
       })
-      if (!hasValidPrice) {
-        form.setError('tokenPriceDefault', {
-          message: t('At least one token price is required.'),
-        })
-        return false
-      }
+      return false
     }
 
     if (
@@ -534,16 +625,23 @@ export const ModelPricingEditorPanel = forwardRef<
 
   const buildSubmitData = useCallback(
     (values: ModelPricingFormValues) => {
-      const durationPrices: Partial<Record<DurationResolutionKey, string>> = {}
-      DURATION_RESOLUTION_KEYS.forEach((key) => {
-        const value = values[DURATION_PRICE_FIELD_BY_KEY[key]]
-        if (value && value !== '') durationPrices[key] = value
-      })
-      const tokenPrices: Partial<Record<DurationResolutionKey, string>> = {}
-      DURATION_RESOLUTION_KEYS.forEach((key) => {
-        const value = values[TOKEN_PRICE_FIELD_BY_KEY[key]]
-        if (value && value !== '') tokenPrices[key] = value
-      })
+      const collectPrices = (
+        fields: Record<DurationResolutionKey, keyof ModelPricingFormValues>
+      ) => {
+        const prices: Partial<Record<DurationResolutionKey, string>> = {}
+        DURATION_RESOLUTION_KEYS.forEach((key) => {
+          const value = values[fields[key]]
+          if (value && value !== '') prices[key] = value
+        })
+        return Object.keys(prices).length > 0 ? prices : undefined
+      }
+
+      const durationPrices = collectPrices(DURATION_PRICE_FIELD_BY_KEY)
+      const tokenPrices = collectPrices(TOKEN_PRICE_FIELD_BY_KEY)
+      const durationPricesRefVideo = collectPrices(
+        DURATION_PRICE_REF_FIELD_BY_KEY
+      )
+      const tokenPricesRefVideo = collectPrices(TOKEN_PRICE_REF_FIELD_BY_KEY)
 
       const data: ModelRatioData = {
         name: values.name.trim(),
@@ -556,10 +654,10 @@ export const ModelPricingEditorPanel = forwardRef<
         imageRatio: values.imageRatio || '',
         audioRatio: values.audioRatio || '',
         audioCompletionRatio: values.audioCompletionRatio || '',
-        durationPrices:
-          Object.keys(durationPrices).length > 0 ? durationPrices : undefined,
-        tokenPrices:
-          Object.keys(tokenPrices).length > 0 ? tokenPrices : undefined,
+        durationPrices,
+        tokenPrices,
+        durationPricesRefVideo,
+        tokenPricesRefVideo,
       }
 
       if (pricingMode === 'tiered_expr') {
@@ -767,12 +865,21 @@ export const ModelPricingEditorPanel = forwardRef<
 
                   <TabsContent value='per-duration' className='pt-0'>
                     <FieldGroup className='gap-5'>
+                      <PriceVariantSwitcher
+                        value={durationPriceVariant}
+                        onChange={setDurationPriceVariant}
+                        t={t}
+                      />
                       <div className='grid gap-3 sm:grid-cols-2'>
                         {DURATION_RESOLUTION_KEYS.map((key) => (
                           <FormField
                             key={key}
                             control={form.control}
-                            name={DURATION_PRICE_FIELD_BY_KEY[key]}
+                            name={
+                              PRICE_VARIANT_FIELD_MAPS['per-duration'][
+                                durationPriceVariant
+                              ][key]
+                            }
                             render={({ field }) => (
                               <FormItem className='contents'>
                                 <Field>
@@ -804,21 +911,34 @@ export const ModelPricingEditorPanel = forwardRef<
                         ))}
                       </div>
                       <p className='text-muted-foreground text-xs leading-5'>
-                        {t(
-                          'Cost per second of generated media by output resolution. Requests whose resolution is not listed fall back to the fallback price.'
-                        )}
+                        {durationPriceVariant === 'ref'
+                          ? t(
+                              'Cost per second of generated media when the request includes a reference video, by output resolution. Tiers left empty fall back to the price without reference video.'
+                            )
+                          : t(
+                              'Cost per second of generated media by output resolution. Requests whose resolution is not listed fall back to the fallback price.'
+                            )}
                       </p>
                     </FieldGroup>
                   </TabsContent>
 
                   <TabsContent value='video-token' className='pt-0'>
                     <FieldGroup className='gap-5'>
+                      <PriceVariantSwitcher
+                        value={tokenPriceVariant}
+                        onChange={setTokenPriceVariant}
+                        t={t}
+                      />
                       <div className='grid gap-3 sm:grid-cols-2'>
                         {DURATION_RESOLUTION_KEYS.map((key) => (
                           <FormField
                             key={key}
                             control={form.control}
-                            name={TOKEN_PRICE_FIELD_BY_KEY[key]}
+                            name={
+                              PRICE_VARIANT_FIELD_MAPS['video-token'][
+                                tokenPriceVariant
+                              ][key]
+                            }
                             render={({ field }) => (
                               <FormItem className='contents'>
                                 <Field>
@@ -850,9 +970,13 @@ export const ModelPricingEditorPanel = forwardRef<
                         ))}
                       </div>
                       <p className='text-muted-foreground text-xs leading-5'>
-                        {t(
-                          'Cost per 1M video tokens by output resolution. Tokens are reported by the upstream when available and estimated from resolution, frame rate and duration otherwise.'
-                        )}
+                        {tokenPriceVariant === 'ref'
+                          ? t(
+                              'Cost per 1M video tokens when the request includes a reference video, by output resolution. Tiers left empty fall back to the price without reference video.'
+                            )
+                          : t(
+                              'Cost per 1M video tokens by output resolution. Tokens are reported by the upstream when available and estimated from resolution, frame rate and duration otherwise.'
+                            )}
                       </p>
                     </FieldGroup>
                   </TabsContent>

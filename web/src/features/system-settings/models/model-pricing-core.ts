@@ -42,6 +42,14 @@ export const createModelPricingSchema = (t: (key: string) => string) =>
     tokenPrice1080p: z.string().optional(),
     tokenPrice4k: z.string().optional(),
     tokenPriceDefault: z.string().optional(),
+    durationPriceRef720p: z.string().optional(),
+    durationPriceRef1080p: z.string().optional(),
+    durationPriceRef4k: z.string().optional(),
+    durationPriceRefDefault: z.string().optional(),
+    tokenPriceRef720p: z.string().optional(),
+    tokenPriceRef1080p: z.string().optional(),
+    tokenPriceRef4k: z.string().optional(),
+    tokenPriceRefDefault: z.string().optional(),
   })
 
 export type ModelPricingFormValues = z.infer<
@@ -109,6 +117,50 @@ export const tokenResolutionTitleKeys: Record<DurationResolutionKey, string> = {
   default: 'Fallback token price',
 }
 
+export const DURATION_PRICE_REF_FIELD_BY_KEY: Record<
+  DurationResolutionKey,
+  keyof ModelPricingFormValues
+> = {
+  '720p': 'durationPriceRef720p',
+  '1080p': 'durationPriceRef1080p',
+  '4k': 'durationPriceRef4k',
+  default: 'durationPriceRefDefault',
+}
+
+export const TOKEN_PRICE_REF_FIELD_BY_KEY: Record<
+  DurationResolutionKey,
+  keyof ModelPricingFormValues
+> = {
+  '720p': 'tokenPriceRef720p',
+  '1080p': 'tokenPriceRef1080p',
+  '4k': 'tokenPriceRef4k',
+  default: 'tokenPriceRefDefault',
+}
+
+/**
+ * Switch between the two price variants of per-duration / video-token billing.
+ * `base` prices apply to requests without a reference video input, `ref` prices
+ * apply when the request carries one.
+ */
+export type PriceVariant = 'base' | 'ref'
+
+export const PRICE_VARIANT_FIELD_MAPS: Record<
+  'per-duration' | 'video-token',
+  Record<
+    PriceVariant,
+    Record<DurationResolutionKey, keyof ModelPricingFormValues>
+  >
+> = {
+  'per-duration': {
+    base: DURATION_PRICE_FIELD_BY_KEY,
+    ref: DURATION_PRICE_REF_FIELD_BY_KEY,
+  },
+  'video-token': {
+    base: TOKEN_PRICE_FIELD_BY_KEY,
+    ref: TOKEN_PRICE_REF_FIELD_BY_KEY,
+  },
+}
+
 export type ModelRatioData = {
   name: string
   price?: string
@@ -121,6 +173,10 @@ export type ModelRatioData = {
   audioCompletionRatio?: string
   durationPrices?: Partial<Record<DurationResolutionKey, string>>
   tokenPrices?: Partial<Record<DurationResolutionKey, string>>
+  /** Per-second prices applied when the request carries a reference video. */
+  durationPricesRefVideo?: Partial<Record<DurationResolutionKey, string>>
+  /** Per-1M-token prices applied when the request carries a reference video. */
+  tokenPricesRefVideo?: Partial<Record<DurationResolutionKey, string>>
   billingMode?: PricingMode
   billingExpr?: string
   requestRuleExpr?: string
@@ -326,6 +382,15 @@ export function buildPreviewRows(
           : t('Empty'),
       }
     })
+    DURATION_RESOLUTION_KEYS.forEach((key) => {
+      const refPrice = values[DURATION_PRICE_REF_FIELD_BY_KEY[key]]
+      if (!refPrice) return
+      rows.push({
+        key: `duration-ref-${key}`,
+        label: `${t('With reference video')} · ${t(durationResolutionTitleKeys[key])}`,
+        value: `${display.symbol}${display.toDisplay(refPrice)}`,
+      })
+    })
     return rows.length > 0
       ? rows
       : [
@@ -338,7 +403,7 @@ export function buildPreviewRows(
   }
 
   if (mode === 'video-token') {
-    return DURATION_RESOLUTION_KEYS.map((key) => {
+    const rows: PreviewRow[] = DURATION_RESOLUTION_KEYS.map((key) => {
       const tokenPrice = values[TOKEN_PRICE_FIELD_BY_KEY[key]]
       return {
         key: `token-${key}`,
@@ -348,6 +413,16 @@ export function buildPreviewRows(
           : t('Empty'),
       }
     })
+    DURATION_RESOLUTION_KEYS.forEach((key) => {
+      const refPrice = values[TOKEN_PRICE_REF_FIELD_BY_KEY[key]]
+      if (!refPrice) return
+      rows.push({
+        key: `token-ref-${key}`,
+        label: `${t('With reference video')} · ${t(tokenResolutionTitleKeys[key])}`,
+        value: `${display.symbol}${display.toDisplay(refPrice)}`,
+      })
+    })
+    return rows
   }
 
   return [

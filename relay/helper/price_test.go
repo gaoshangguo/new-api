@@ -194,9 +194,9 @@ func TestHandleGroupRatioUserModelOverridePriority(t *testing.T) {
 	})
 
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"group_ratio_setting.group_ratio":            `{"default":1,"vip":0.8}`,
-		"group_ratio_setting.group_group_ratio":      `{"default":{"vip":0.7}}`,
-		"user_model_ratio_setting.user_model_ratio":  `{"100":{"gpt-4o":0.5}}`,
+		"group_ratio_setting.group_ratio":             `{"default":1,"vip":0.8}`,
+		"group_ratio_setting.group_group_ratio":       `{"default":{"vip":0.7}}`,
+		"user_model_ratio_setting.user_model_ratio":   `{"100":{"gpt-4o":0.5}}`,
 		"quota_setting.enable_free_model_pre_consume": "false",
 	}))
 
@@ -298,8 +298,8 @@ func TestModelPriceHelperUserModelRatioOverrideBilling(t *testing.T) {
 	})
 
 	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
-		"user_model_ratio_setting.user_model_ratio": `{"100":{"gpt-4o":0.5},"102":{"gpt-4o":0}}`,
-		"group_ratio_setting.group_ratio":            `{"default":1}`,
+		"user_model_ratio_setting.user_model_ratio":   `{"100":{"gpt-4o":0.5},"102":{"gpt-4o":0}}`,
+		"group_ratio_setting.group_ratio":             `{"default":1}`,
 		"quota_setting.enable_free_model_pre_consume": "false",
 	}))
 	modelRatios, err := common.Marshal(map[string]float64{"gpt-4o": 30})
@@ -533,4 +533,172 @@ func TestModelPriceHelperPerCallVideoToken(t *testing.T) {
 
 	require.True(t, HasModelBillingConfig("video-token-model"))
 	require.False(t, HasModelBillingConfig("video-token-unpriced"))
+}
+
+// TestModelPriceHelperPerCallPerDurationRefVideoPrice 覆盖按时长计费的参考视频变体：
+// 基准价按变体解析，且 基准价 × 分辨率倍率 的乘积等于该档位的实际单价。
+func TestModelPriceHelperPerCallPerDurationRefVideoPrice(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":               `{"duration-ref-model":"per_duration"}`,
+		"billing_setting.billing_duration_price":     `{"duration-ref-model":{"default":0.04,"720p":0.02,"1080p":0.06}}`,
+		"billing_setting.billing_duration_price_ref": `{"duration-ref-model":{"default":0.03,"1080p":0.045}}`,
+		"group_ratio_setting.group_ratio":            `{"default":1}`,
+	}))
+
+	baseQuota := func(t *testing.T, hasRef bool) int {
+		t.Helper()
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Set("group", "default")
+		info := &relaycommon.RelayInfo{
+			OriginModelName:   "duration-ref-model",
+			UserId:            1,
+			UserGroup:         "default",
+			UsingGroup:        "default",
+			HasReferenceVideo: hasRef,
+		}
+		priceData, err := ModelPriceHelperPerCall(ctx, info)
+		require.NoError(t, err)
+		require.True(t, priceData.UsePrice)
+		return priceData.Quota
+	}
+
+	t.Run("reference video request uses the reference base price", func(t *testing.T) {
+		// 0.03 美元/秒 × 500000
+		require.Equal(t, 15000, baseQuota(t, true))
+	})
+
+	t.Run("request without reference video uses the base price", func(t *testing.T) {
+		// 0.04 美元/秒 × 500000
+		require.Equal(t, 20000, baseQuota(t, false))
+	})
+
+	t.Run("base price times resolution ratio equals the tier price", func(t *testing.T) {
+		// 参考视频 1080p：0.03 × (0.045/0.03) = 0.045 美元/秒
+		ratio, ok := billing_setting.GetBillingDurationResolutionRatio("duration-ref-model", "1080p", true)
+		require.True(t, ok)
+		require.InDelta(t, 0.045, 0.03*ratio, 1e-9)
+
+		// 参考视频表未配置 720p，回落基础表 0.02 美元/秒
+		ratio, ok = billing_setting.GetBillingDurationResolutionRatio("duration-ref-model", "720p", true)
+		require.True(t, ok)
+		require.InDelta(t, 0.02, 0.03*ratio, 1e-9)
+
+		// 无参考视频 1080p：0.04 × (0.06/0.04) = 0.06 美元/秒
+		ratio, ok = billing_setting.GetBillingDurationResolutionRatio("duration-ref-model", "1080p", false)
+		require.True(t, ok)
+		require.InDelta(t, 0.06, 0.04*ratio, 1e-9)
+	})
+}
+
+// TestModelPriceHelperVideoTokenRefVideoPrice 覆盖参考视频输入切换到差异价格表，
+// 以及参考视频表未覆盖档位时回落到基础表。
+func TestModelPriceHelperVideoTokenRefVideoPrice(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	saved := map[string]string{}
+	require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+		saved[key] = value
+		return nil
+	}))
+	t.Cleanup(func() {
+		require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+	})
+
+	require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+		"billing_setting.billing_mode":            `{"video-ref-model":"video_token"}`,
+		"billing_setting.billing_token_price":     `{"video-ref-model":{"720p":1.2,"1080p":1.8}}`,
+		"billing_setting.billing_token_price_ref": `{"video-ref-model":{"1080p":1.4}}`,
+		"group_ratio_setting.group_ratio":         `{"default":1}`,
+	}))
+
+	newInfo := func(hasRef bool, resolution string) *relaycommon.RelayInfo {
+		return &relaycommon.RelayInfo{
+			OriginModelName:   "video-ref-model",
+			UserId:            1,
+			UserGroup:         "default",
+			UsingGroup:        "default",
+			HasReferenceVideo: hasRef,
+			VideoBillingSpec: &relaycommon.VideoBillingSpec{
+				Resolution:        resolution,
+				Width:             1920,
+				Height:            1080,
+				FPS:               24,
+				Seconds:           5,
+				EstimatedTokens:   243000,
+				HasReferenceVideo: hasRef,
+			},
+		}
+	}
+
+	t.Run("reference video input uses its own price", func(t *testing.T) {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Set("group", "default")
+		info := newInfo(true, "1080p")
+
+		priceData, err := ModelPriceHelperPerCall(ctx, info)
+		require.NoError(t, err)
+		// 243000 / 1e6 * 1.4 * 500000 = 170100
+		require.Equal(t, 170100, priceData.Quota)
+		require.Equal(t, 1.4, info.VideoBillingSpec.TokenPrice)
+	})
+
+	t.Run("tier missing from the reference table falls back to the base table", func(t *testing.T) {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Set("group", "default")
+		info := newInfo(true, "720p")
+
+		priceData, err := ModelPriceHelperPerCall(ctx, info)
+		require.NoError(t, err)
+		// 243000 / 1e6 * 1.2 * 500000 = 145800
+		require.Equal(t, 145800, priceData.Quota)
+		require.Equal(t, 1.2, info.VideoBillingSpec.TokenPrice)
+	})
+
+	t.Run("request without reference video keeps the base price", func(t *testing.T) {
+		ctx, _ := gin.CreateTestContext(httptest.NewRecorder())
+		ctx.Set("group", "default")
+		info := newInfo(false, "1080p")
+
+		priceData, err := ModelPriceHelperPerCall(ctx, info)
+		require.NoError(t, err)
+		// 243000 / 1e6 * 1.8 * 500000 = 218700
+		require.Equal(t, 218700, priceData.Quota)
+		require.Equal(t, 1.8, info.VideoBillingSpec.TokenPrice)
+	})
+
+	t.Run("a model priced only for reference video requests is still listed as priced", func(t *testing.T) {
+		saved := map[string]string{}
+		require.NoError(t, config.GlobalConfig.SaveToDB(func(key, value string) error {
+			saved[key] = value
+			return nil
+		}))
+		t.Cleanup(func() {
+			require.NoError(t, config.GlobalConfig.LoadFromDB(saved))
+		})
+		require.NoError(t, config.GlobalConfig.LoadFromDB(map[string]string{
+			"billing_setting.billing_mode":            `{"video-ref-only":"video_token"}`,
+			"billing_setting.billing_token_price":     `{}`,
+			"billing_setting.billing_token_price_ref": `{"video-ref-only":{"1080p":1.4}}`,
+		}))
+
+		require.True(t, HasModelBillingConfig("video-ref-only"))
+
+		// 普通请求没有可用价格：参考视频价不得套用到无参考视频的请求上。
+		_, _, ok := billing_setting.GetBillingTokenPrice("video-ref-only", "1080p", false)
+		require.False(t, ok)
+		price, _, ok := billing_setting.GetBillingTokenPrice("video-ref-only", "1080p", true)
+		require.True(t, ok)
+		require.Equal(t, 1.4, price)
+	})
 }

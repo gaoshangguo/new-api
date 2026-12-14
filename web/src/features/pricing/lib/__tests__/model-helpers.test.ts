@@ -85,4 +85,23 @@ describe('billing-mode helpers', () => {
     ).toBe(false)
     expect(isVideoTokenModel(baseModel())).toBe(false)
   })
+
+  test('reference-video-only price tables still count as configured', () => {
+    expect(
+      isPerDurationModel(
+        baseModel({
+          billing_mode: 'per_duration',
+          billing_duration_price_ref: { '1080p': 0.03 },
+        })
+      )
+    ).toBe(true)
+    expect(
+      isVideoTokenModel(
+        baseModel({
+          billing_mode: 'video_token',
+          billing_token_price_ref: { '1080p': 1.4 },
+        })
+      )
+    ).toBe(true)
+  })
 })

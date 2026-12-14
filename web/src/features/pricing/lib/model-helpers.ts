@@ -123,8 +123,10 @@ export function isTokenBasedModel(model: PricingModel): boolean {
 export function isPerDurationModel(model: PricingModel): boolean {
   return (
     model.billing_mode === 'per_duration' &&
-    model.billing_duration_price != null &&
-    Object.keys(model.billing_duration_price).length > 0
+    ((model.billing_duration_price != null &&
+      Object.keys(model.billing_duration_price).length > 0) ||
+      (model.billing_duration_price_ref != null &&
+        Object.keys(model.billing_duration_price_ref).length > 0))
   )
 }
 
@@ -134,7 +136,9 @@ export function isPerDurationModel(model: PricingModel): boolean {
 export function isVideoTokenModel(model: PricingModel): boolean {
   return (
     model.billing_mode === 'video_token' &&
-    model.billing_token_price != null &&
-    Object.keys(model.billing_token_price).length > 0
+    ((model.billing_token_price != null &&
+      Object.keys(model.billing_token_price).length > 0) ||
+      (model.billing_token_price_ref != null &&
+        Object.keys(model.billing_token_price_ref).length > 0))
   )
 }

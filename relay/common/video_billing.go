@@ -40,6 +40,8 @@ type VideoBillingSpec struct {
 	Height     int64
 	FPS        int64
 	Seconds    int64
+	// HasReferenceVideo 标记请求是否携带参考视频输入，决定按哪一套价格表取价。
+	HasReferenceVideo bool
 	// EstimatedTokens 是按当前规格估算的计费 token 数（提交阶段）。
 	EstimatedTokens int64
 	// TokenPrice 是每百万 token 的单价（美元），由定价层在预扣时写入并冻结。
@@ -97,14 +99,89 @@ func ResolveVideoBillingSpec(req TaskSubmitReq) VideoBillingSpec {
 	}
 
 	spec := VideoBillingSpec{
-		Resolution: tier,
-		Width:      min(width, MaxVideoDimension),
-		Height:     min(height, MaxVideoDimension),
-		FPS:        min(fps, MaxVideoFPS),
-		Seconds:    min(seconds, MaxTaskDurationSeconds),
+		Resolution:        tier,
+		Width:             min(width, MaxVideoDimension),
+		Height:            min(height, MaxVideoDimension),
+		FPS:               min(fps, MaxVideoFPS),
+		Seconds:           min(seconds, MaxTaskDurationSeconds),
+		HasReferenceVideo: HasReferenceVideoInput(req),
 	}
 	spec.EstimatedTokens = EstimateVideoTokens(spec.Width, spec.Height, spec.FPS, spec.Seconds)
 	return spec
+}
+
+// HasReferenceVideoInput 判断任务提交请求是否携带参考视频输入。
+//
+// 判定必须严格限制在"适配器确实会转发给上游"的媒体上：只有真正把参考视频
+// 送进上游生成流程的请求才应享受参考视频价格。否则客户端只要塞入一个上游
+// 根本不读取的 metadata 字段，就能以参考视频价换取纯文本生成，造成计费绕过。
+//
+// 因此本函数只认可两种入口：
+//   - WandContent[] 中 type=video_url（仅 WAND 渠道由中间件物化，客户端无法直接构造）
+//   - metadata.content[] 中 type=video_url（豆包/WAND 原生 content 协议）
+//
+// 各适配器仍需通过 TaskAdaptor 的可选接口确认自己会转发这类媒体，
+// 见 relaycommon.HasReferenceVideoInputAdaptor。
+func HasReferenceVideoInput(req TaskSubmitReq) bool {
+	for _, item := range req.WandContent {
+		if item.Type == "video_url" || item.VideoURL != nil {
+			return true
+		}
+	}
+	content, ok := req.Metadata["content"]
+	if !ok {
+		return false
+	}
+	return rawContentHasVideoURL(content)
+}
+
+func rawContentHasVideoURL(content interface{}) bool {
+	items, ok := content.([]interface{})
+	if !ok {
+		return false
+	}
+	for _, item := range items {
+		itemMap, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		if itemMap["type"] != "video_url" {
+			continue
+		}
+		// 空 URL 不是真实参考视频：上游会拒绝或忽略它，
+		// 因此不能仅凭 type 字段就切换到参考视频价格。
+		if videoURL, has := itemMap["video_url"]; has && metadataMediaURLPresent(videoURL) {
+			return true
+		}
+	}
+	return false
+}
+
+// metadataMediaURLPresent 判断媒体字段是否携带了可用的 URL，
+// 兼容 {"url": "..."} 对象与直接给出字符串两种写法。
+func metadataMediaURLPresent(value interface{}) bool {
+	switch typed := value.(type) {
+	case string:
+		return strings.TrimSpace(typed) != ""
+	case map[string]interface{}:
+		url, _ := typed["url"].(string)
+		return strings.TrimSpace(url) != ""
+	}
+	return false
+}
+
+func isEmptyMetadataValue(value interface{}) bool {
+	switch typed := value.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(typed) == ""
+	case []interface{}:
+		return len(typed) == 0
+	case map[string]interface{}:
+		return len(typed) == 0
+	}
+	return false
 }
 
 // EstimateVideoTokens 按 宽 × 高 × 帧率 × 时长 / 1024 估算视频 token 数。

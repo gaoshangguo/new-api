@@ -205,8 +205,9 @@ func ModelPriceHelperPerCall(c *gin.Context, info *relaycommon.RelayInfo) (hostt
 
 	// 按时长计费：以管理员配置的每秒单价作为基础价格，实际时长与分辨率
 	// 倍率由适配器 EstimateBilling 以 OtherRatios 形式在调用方乘入。
+	// 参考视频输入会切换到差异价格表，基础价与倍率必须按同一变体解析。
 	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModePerDuration {
-		durationPrice, ok := billing_setting.GetBillingDurationPrice(info.OriginModelName)
+		durationPrice, ok := billing_setting.GetBillingDurationPrice(info.OriginModelName, info.HasReferenceVideo)
 		if !ok || durationPrice <= 0 {
 			return hosttypes.PriceData{}, modelPriceNotConfiguredError(info.OriginModelName, info.UserId)
 		}
@@ -285,7 +286,7 @@ func modelPriceHelperVideoToken(c *gin.Context, info *relaycommon.RelayInfo, gro
 		return hosttypes.PriceData{}, fmt.Errorf("model %s is configured as video_token but the video billing spec is invalid", info.OriginModelName)
 	}
 
-	unitPrice, matchedTier, ok := billing_setting.GetBillingTokenPrice(info.OriginModelName, spec.Resolution)
+	unitPrice, matchedTier, ok := billing_setting.GetBillingTokenPrice(info.OriginModelName, spec.Resolution, spec.HasReferenceVideo)
 	if !ok || unitPrice <= 0 {
 		return hosttypes.PriceData{}, modelPriceNotConfiguredError(info.OriginModelName, info.UserId)
 	}
@@ -331,10 +332,18 @@ func HasModelBillingConfig(modelName string) bool {
 		expr, ok := billing_setting.GetBillingExpr(modelName)
 		return ok && strings.TrimSpace(expr) != ""
 	case billing_setting.BillingModePerDuration:
-		price, ok := billing_setting.GetBillingDurationPrice(modelName)
+		price, ok := billing_setting.GetBillingDurationPrice(modelName, false)
+		if !ok || price <= 0 {
+			// 仅配置了参考视频价也算已定价：模型需要出现在定价页和模型列表中，
+			// 普通请求会由计价层给出明确的"价格未配置"提示。
+			price, ok = billing_setting.GetBillingDurationPrice(modelName, true)
+		}
 		return ok && price > 0
 	case billing_setting.BillingModeVideoToken:
-		_, _, ok := billing_setting.GetBillingTokenPrice(modelName, "")
+		_, _, ok := billing_setting.GetBillingTokenPrice(modelName, "", false)
+		if !ok {
+			_, _, ok = billing_setting.GetBillingTokenPrice(modelName, "", true)
+		}
 		return ok
 	default:
 		return false

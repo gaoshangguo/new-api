@@ -102,6 +102,12 @@ func (a *TaskAdaptor) ValidateRequestAndSetAction(c *gin.Context, info *relaycom
 	return nil
 }
 
+// SupportsReferenceVideoInput WAND 渠道会把客户端提交的参考视频媒体转发给上游，
+// 因此参考视频确实参与生成，可以按参考视频价格计费。
+func (a *TaskAdaptor) SupportsReferenceVideoInput() bool {
+	return true
+}
+
 // EstimateBilling 返回时长（秒）作为计费倍率；按时长计费模型叠加分辨率倍率。
 func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInfo) map[string]float64 {
 	req, err := relaycommon.GetTaskRequest(c)
@@ -132,7 +138,7 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 		if size == "" {
 			size = "720x1280"
 		}
-		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, size); ok && ratio != 1.0 {
+		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, size, info.HasReferenceVideo); ok && ratio != 1.0 {
 			ratios["resolution"] = ratio
 		}
 	}

@@ -52,6 +52,8 @@ const defaultBillingSettings: BillingSettings = {
   'billing_setting.billing_expr': '{}',
   'billing_setting.billing_duration_price': '{}',
   'billing_setting.billing_token_price': '{}',
+  'billing_setting.billing_duration_price_ref': '{}',
+  'billing_setting.billing_token_price_ref': '{}',
   'tool_price_setting.prices': '{}',
   TopupGroupRatio: '',
   GroupRatio: '',

@@ -772,7 +772,11 @@ func RelayTask(c *gin.Context) {
 			billingContext.Resolution = spec.Resolution
 			billingContext.TokenPrice = spec.TokenPrice
 			billingContext.EstimatedTokens = spec.EstimatedTokens
+			billingContext.HasReferenceVideo = spec.HasReferenceVideo
 			billingContext.PerCallBilling = false
+		} else {
+			// 按时长计费同样需要记录价格变体，供结算与日志说明价格来源。
+			billingContext.HasReferenceVideo = relayInfo.HasReferenceVideo
 		}
 		task.PrivateData.BillingContext = billingContext
 		task.Quota = result.Quota

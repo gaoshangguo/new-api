@@ -136,6 +136,12 @@ func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, _ *r
 	return nil
 }
 
+// SupportsReferenceVideoInput 豆包 content 协议会把 video_url 条目原样转发给
+// 上游，因此参考视频媒体确实参与生成，可以按参考视频价格计费。
+func (a *TaskAdaptor) SupportsReferenceVideoInput() bool {
+	return true
+}
+
 // EstimateBilling 根据请求 metadata 中的输出分辨率与时长，返回计费 OtherRatio。
 // 按时长计费（per_duration）：分辨率单价从配置读取，不再依赖内置倍率表。
 // 其余模式：沿用内置 videoPriceTable 的相对基准倍率。
@@ -148,12 +154,12 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	resolution, _ := req.Metadata["resolution"].(string)
 
 	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModePerDuration {
-		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, resolution); ok && ratio != 1.0 {
+		// 参考视频输入会切换到差异价格表，倍率必须按同一变体解析。
+		if ratio, ok := billing_setting.GetBillingDurationResolutionRatio(info.OriginModelName, resolution, info.HasReferenceVideo); ok && ratio != 1.0 {
 			ratios["resolution"] = ratio
 		}
 	} else {
-		hasVideo := hasVideoInMetadata(req.Metadata)
-		ratio, ok := GetVideoInputRatio(info.OriginModelName, resolution, hasVideo)
+		ratio, ok := GetVideoInputRatio(info.OriginModelName, resolution, hasVideoInMetadata(req.Metadata))
 		if ok && ratio != 1.0 {
 			ratios["video_input"] = ratio
 		}
@@ -182,7 +188,8 @@ func resolveDurationSeconds(duration int, seconds string) int {
 }
 
 // hasVideoInMetadata 直接检查 metadata 的 content 数组是否包含 video_url 条目，
-// 避免构建完整的上游 requestPayload。
+// 避免构建完整的上游 requestPayload。它只用于内置 videoPriceTable 的相对倍率，
+// 因此刻意保持比 relaycommon.HasReferenceVideoInput 更窄的判定范围。
 func hasVideoInMetadata(metadata map[string]interface{}) bool {
 	if metadata == nil {
 		return false

@@ -126,13 +126,17 @@ func ResolveOriginTask(c *gin.Context, info *relaycommon.RelayInfo) *dto.TaskErr
 			for s, f := range originTask.PrivateData.BillingContext.OtherRatios {
 				info.PriceData.AddOtherRatio(s, f)
 			}
+			// remix 请求通常省略参考视频等规格，沿用原任务的计费变体，
+			// 保证按时长/视频 token 计费取到同一套价格表。
+			info.HasReferenceVideo = originTask.PrivateData.BillingContext.HasReferenceVideo
 			// 视频 token 计费：remix 请求通常省略尺寸/时长，复用原任务的规格快照，
 			// 单价在预扣阶段按当前价格表重新解析。
 			if bc := originTask.PrivateData.BillingContext; bc.BillingMode == billing_setting.BillingModeVideoToken && bc.EstimatedTokens > 0 {
 				info.VideoBillingSpec = &relaycommon.VideoBillingSpec{
-					Resolution:      bc.Resolution,
-					EstimatedTokens: bc.EstimatedTokens,
-					TokenPrice:      bc.TokenPrice,
+					Resolution:        bc.Resolution,
+					EstimatedTokens:   bc.EstimatedTokens,
+					TokenPrice:        bc.TokenPrice,
+					HasReferenceVideo: bc.HasReferenceVideo,
 				}
 			}
 		} else {
@@ -208,7 +212,19 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 		info.PublicTaskID = model.GenerateTaskID()
 	}
 
-	// 4. 计费估算：让适配器根据用户请求提供 OtherRatios（时长、分辨率等）。
+	// 4. 参考视频变体判定：必须早于 EstimateBilling 与价格计算。
+	// 适配器不转发参考视频时一律按无参考视频计价——这同时覆盖 remix 继承路径，
+	// 避免原任务来自其他渠道时绕过计费边界（历史任务没有该字段也自然为 false）。
+	if !adaptor.SupportsReferenceVideoInput() {
+		info.HasReferenceVideo = false
+	} else if info.Action != constant.TaskActionRemix {
+		// remix 无请求媒体可判，沿用 ResolveOriginTask 已继承的变体。
+		if taskReq, err := relaycommon.GetTaskRequest(c); err == nil {
+			info.HasReferenceVideo = relaycommon.HasReferenceVideoInput(taskReq)
+		}
+	}
+
+	// 5. 计费估算：让适配器根据用户请求提供 OtherRatios（时长、分辨率等）。
 	//    必须在价格计算之前调用：视频 token 计费要用适配器解析出的时长校正估算。
 	//    ResolveOriginTask 可能已在 remix 路径中预设了 OtherRatios，此处合并。
 	billingMode := billing_setting.GetBillingMode(modelName)
@@ -220,6 +236,7 @@ func RelayTaskSubmit(c *gin.Context, info *relaycommon.RelayInfo) (*TaskSubmitRe
 			spec := relaycommon.ResolveVideoBillingSpec(req)
 			info.VideoBillingSpec = &spec
 		}
+		info.VideoBillingSpec.HasReferenceVideo = info.HasReferenceVideo
 		if info.Action != constant.TaskActionRemix {
 			if seconds := estimatedRatios[relaycommon.OtherRatioSeconds]; seconds > 0 {
 				info.VideoBillingSpec.SetSeconds(int64(seconds))

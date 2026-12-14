@@ -24,14 +24,48 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from '@/components/ui/input-group'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
 
 import {
   SettingsControlGroup,
   SettingsSwitchField,
 } from '../components/settings-form-layout'
-import { numericDraftRegex } from './model-pricing-core'
-import { usePricingCurrency, type PricingCurrencyInfo } from './pricing-currency'
+import { numericDraftRegex, type PriceVariant } from './model-pricing-core'
+import {
+  usePricingCurrency,
+  type PricingCurrencyInfo,
+} from './pricing-currency'
+
+/**
+ * Switches between the price table for requests without a reference video and
+ * the price table for requests carrying one.
+ */
+export function PriceVariantSwitcher(props: {
+  value: PriceVariant
+  onChange: (value: PriceVariant) => void
+  t: (key: string) => string
+}) {
+  return (
+    <ToggleGroup
+      variant='outline'
+      size='sm'
+      value={[props.value]}
+      onValueChange={(value) => {
+        const next = value[0]
+        if (next === 'base' || next === 'ref') props.onChange(next)
+      }}
+      aria-label={props.t('Reference video pricing')}
+    >
+      <ToggleGroupItem value='base'>
+        {props.t('Without reference video')}
+      </ToggleGroupItem>
+      <ToggleGroupItem value='ref'>
+        {props.t('With reference video')}
+      </ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
 
 export function CurrencyPriceInput(props: {
   value: string

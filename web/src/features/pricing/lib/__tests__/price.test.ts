@@ -67,6 +67,14 @@ describe('formatDurationPriceSummary', () => {
     expect(formatDurationPriceSummary(model)).toBe('$0.09')
   })
 
+  test('uses the reference video table when no base price is configured', () => {
+    const model = baseModel({
+      billing_mode: 'per_duration',
+      billing_duration_price_ref: { default: 0.03 },
+    })
+    expect(formatDurationPriceSummary(model)).toBe('$0.03')
+  })
+
   test('applies the recharge rate when enabled', () => {
     const model = baseModel({
       billing_mode: 'per_duration',
@@ -109,5 +117,13 @@ describe('formatVideoTokenPriceSummary', () => {
 
   test('returns empty string when the model has no token price', () => {
     expect(formatVideoTokenPriceSummary(baseModel())).toBe('')
+  })
+
+  test('uses the reference video table when no base price is configured', () => {
+    const model = baseModel({
+      billing_mode: 'video_token',
+      billing_token_price_ref: { '1080p': 1.4 },
+    })
+    expect(formatVideoTokenPriceSummary(model)).toBe('$1.4')
   })
 })

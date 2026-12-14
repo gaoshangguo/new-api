@@ -53,6 +53,8 @@ function snapshotInput(overrides: Partial<ModelPricingSnapshotInput> = {}) {
     billingExpr: JSON.stringify(empty),
     billingDurationPrice: JSON.stringify(empty),
     billingTokenPrice: JSON.stringify(empty),
+    billingDurationPriceRef: JSON.stringify(empty),
+    billingTokenPriceRef: JSON.stringify(empty),
     ...overrides,
   }
 }
@@ -68,6 +70,61 @@ const videoTokenInput = (prices: Record<string, number>) =>
     billingMode: JSON.stringify({ 'seedance-video': 'video_token' }),
     billingTokenPrice: JSON.stringify({ 'seedance-video': prices }),
   })
+
+describe('model pricing snapshots - reference video prices', () => {
+  test('per-duration snapshots expose reference video prices separately', () => {
+    const [row] = buildModelSnapshots(
+      snapshotInput({
+        billingMode: JSON.stringify({ 'seedance-video': 'per_duration' }),
+        billingDurationPrice: JSON.stringify({
+          'seedance-video': { default: 0.04, '720p': 0.02 },
+        }),
+        billingDurationPriceRef: JSON.stringify({
+          'seedance-video': { default: 0.03, '1080p': 0.045 },
+        }),
+      })
+    )
+
+    expect(row.durationPrices).toEqual({ '720p': '0.02', default: '0.04' })
+    expect(row.durationPricesRefVideo).toEqual({
+      '1080p': '0.045',
+      default: '0.03',
+    })
+  })
+
+  test('a model priced only for reference video requests is still listed', () => {
+    const [row] = buildModelSnapshots(
+      snapshotInput({
+        billingMode: JSON.stringify({ 'seedance-video': 'video_token' }),
+        billingTokenPriceRef: JSON.stringify({
+          'seedance-video': { '1080p': 1.4 },
+        }),
+      })
+    )
+
+    expect(row.billingMode).toBe('video-token')
+    expect(row.tokenPricesRefVideo).toEqual({ '1080p': '1.4' })
+  })
+
+  test('signature captures reference video price changes', () => {
+    const build = (refPrice: number) =>
+      buildModelSnapshots(
+        snapshotInput({
+          billingMode: JSON.stringify({ 'seedance-video': 'video_token' }),
+          billingTokenPrice: JSON.stringify({
+            'seedance-video': { '1080p': 1.8 },
+          }),
+          billingTokenPriceRef: JSON.stringify({
+            'seedance-video': { '1080p': refPrice },
+          }),
+        })
+      )[0]
+
+    expect(getSnapshotSignature(build(1.4))).not.toBe(
+      getSnapshotSignature(build(1.45))
+    )
+  })
+})
 
 describe('model pricing snapshots - per-duration billing', () => {
   test('buildModelSnapshots infers per-duration mode and per-resolution prices', () => {

@@ -38,7 +38,10 @@ type Pricing struct {
 	BillingExpr            string                  `json:"billing_expr,omitempty"`
 	BillingDurationPrice   map[string]float64      `json:"billing_duration_price,omitempty"`
 	BillingTokenPrice      map[string]float64      `json:"billing_token_price,omitempty"`
-	PricingVersion         string                  `json:"pricing_version,omitempty"`
+	// 参考视频输入变体的价格表；缺失的档位回落到不带 Ref 的基础表。
+	BillingDurationPriceRef map[string]float64 `json:"billing_duration_price_ref,omitempty"`
+	BillingTokenPriceRef    map[string]float64 `json:"billing_token_price_ref,omitempty"`
+	PricingVersion          string             `json:"pricing_version,omitempty"`
 }
 
 type PricingVendor struct {
@@ -418,12 +421,23 @@ func updatePricing() {
 				pricing.BillingMode = billingMode
 				pricing.BillingDurationPrice = prices
 			}
+			if prices := billing_setting.GetBillingDurationPricesRef(model); len(prices) > 0 {
+				pricing.BillingMode = billingMode
+				pricing.BillingDurationPriceRef = prices
+			}
 		case billing_setting.BillingModeVideoToken:
 			if prices := billing_setting.GetBillingTokenPrices(model); len(prices) > 0 {
 				pricing.BillingMode = billingMode
 				pricing.BillingTokenPrice = prices
 				// 视频 token 计费是按用量计费，不是按次；清掉可能残留的按次字段，
 				// 避免定价页展示成固定价格。
+				pricing.QuotaType = 0
+				pricing.ModelPrice = 0
+				pricing.ModelRatio = 0
+			}
+			if prices := billing_setting.GetBillingTokenPricesRef(model); len(prices) > 0 {
+				pricing.BillingMode = billingMode
+				pricing.BillingTokenPriceRef = prices
 				pricing.QuotaType = 0
 				pricing.ModelPrice = 0
 				pricing.ModelRatio = 0

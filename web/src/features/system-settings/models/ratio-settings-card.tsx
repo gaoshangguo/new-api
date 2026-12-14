@@ -119,6 +119,8 @@ const createModelSchema = (t: Translate) =>
     BillingExpr: createJsonStringField(t),
     BillingDurationPrice: createJsonStringField(t),
     BillingTokenPrice: createJsonStringField(t),
+    BillingDurationPriceRef: createJsonStringField(t),
+    BillingTokenPriceRef: createJsonStringField(t),
   })
 
 const createGroupSchema = (t: Translate) =>
@@ -201,6 +203,12 @@ export function RatioSettingsCard({
       modelDefaults.BillingDurationPrice
     ),
     BillingTokenPrice: normalizeJsonString(modelDefaults.BillingTokenPrice),
+    BillingDurationPriceRef: normalizeJsonString(
+      modelDefaults.BillingDurationPriceRef
+    ),
+    BillingTokenPriceRef: normalizeJsonString(
+      modelDefaults.BillingTokenPriceRef
+    ),
   })
   const [savedModelValues, setSavedModelValues] = useState(
     modelNormalizedDefaults.current
@@ -280,6 +288,12 @@ export function RatioSettingsCard({
         modelDefaults.BillingDurationPrice
       ),
       BillingTokenPrice: normalizeJsonString(modelDefaults.BillingTokenPrice),
+      BillingDurationPriceRef: normalizeJsonString(
+        modelDefaults.BillingDurationPriceRef
+      ),
+      BillingTokenPriceRef: normalizeJsonString(
+        modelDefaults.BillingTokenPriceRef
+      ),
     }
     setSavedModelValues(modelNormalizedDefaults.current)
 
@@ -299,6 +313,13 @@ export function RatioSettingsCard({
       BillingExpr: formatJsonForTextarea(modelDefaults.BillingExpr),
       BillingDurationPrice: formatJsonForTextarea(
         modelDefaults.BillingDurationPrice
+      ),
+      BillingTokenPrice: formatJsonForTextarea(modelDefaults.BillingTokenPrice),
+      BillingDurationPriceRef: formatJsonForTextarea(
+        modelDefaults.BillingDurationPriceRef
+      ),
+      BillingTokenPriceRef: formatJsonForTextarea(
+        modelDefaults.BillingTokenPriceRef
       ),
     })
   }, [modelDefaults, modelForm])
@@ -346,6 +367,10 @@ export function RatioSettingsCard({
         BillingExpr: normalizeJsonString(values.BillingExpr),
         BillingDurationPrice: normalizeJsonString(values.BillingDurationPrice),
         BillingTokenPrice: normalizeJsonString(values.BillingTokenPrice),
+        BillingDurationPriceRef: normalizeJsonString(
+          values.BillingDurationPriceRef
+        ),
+        BillingTokenPriceRef: normalizeJsonString(values.BillingTokenPriceRef),
       }
 
       const apiKeyMap: Record<string, string> = {
@@ -353,6 +378,8 @@ export function RatioSettingsCard({
         BillingExpr: 'billing_setting.billing_expr',
         BillingDurationPrice: 'billing_setting.billing_duration_price',
         BillingTokenPrice: 'billing_setting.billing_token_price',
+        BillingDurationPriceRef: 'billing_setting.billing_duration_price_ref',
+        BillingTokenPriceRef: 'billing_setting.billing_token_price_ref',
       }
 
       const updates = (
@@ -483,6 +510,10 @@ export function RatioSettingsCard({
             modelDefaults.BillingDurationPrice,
           'billing_setting.billing_token_price':
             modelDefaults.BillingTokenPrice,
+          'billing_setting.billing_duration_price_ref':
+            modelDefaults.BillingDurationPriceRef,
+          'billing_setting.billing_token_price_ref':
+            modelDefaults.BillingTokenPriceRef,
         }}
       />
     )
