@@ -53,6 +53,24 @@ const SECONDARY_DEVELOPMENT_PREFIX_KEY =
 const SECONDARY_DEVELOPMENT_SUFFIX_KEY =
   'footer.newapi.secondaryDevelopmentSuffix'
 
+// 商务咨询联系方式。姓名与电话作为插值参数，
+// 便于各语言只翻译句式而不必改动其中的联系方式。
+const BUSINESS_CONTACT_TEMPLATE_KEY = 'Business inquiries: {{name}} {{phone}}'
+const BUSINESS_CONTACT_NAME = '蒋金作'
+const BUSINESS_CONTACT_PHONE = '17775870813'
+
+function BusinessContact() {
+  const { t } = useTranslation()
+  return (
+    <p className='text-footer-muted/70 text-center text-xs'>
+      {t(BUSINESS_CONTACT_TEMPLATE_KEY, {
+        name: BUSINESS_CONTACT_NAME,
+        phone: BUSINESS_CONTACT_PHONE,
+      })}
+    </p>
+  )
+}
+
 function FooterLinkItem(props: { link: FooterLink }) {
   const { t } = useTranslation()
   const isExternal = props.link.href.startsWith('http')
@@ -238,6 +256,7 @@ export function Footer(props: FooterProps) {
               <ProjectAttribution currentYear={currentYear} />
             </div>
           </div>
+          <BusinessContact />
         </div>
       </footer>
     )
@@ -312,6 +331,7 @@ export function Footer(props: FooterProps) {
             </a>
             {t(SECONDARY_DEVELOPMENT_SUFFIX_KEY)}
           </p>
+          <BusinessContact />
         </div>
       </div>
     </footer>
