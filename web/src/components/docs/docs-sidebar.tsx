@@ -1,4 +1,4 @@
-import { BarChart3, BookOpen, Coins, CreditCard, ExternalLink, FileText, HelpCircle, Key, ListTodo, MessageSquare, Settings, Wallet, Zap } from 'lucide-react'
+import { BarChart3, BookOpen, Coins, CreditCard, ExternalLink, FileText, HelpCircle, Image, Key, ListTodo, MessageSquare, Mic, Settings, Wallet, Zap } from 'lucide-react'
 import { Link, useLocation } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
@@ -25,6 +25,8 @@ export function DocsSidebar() {
         { title: t('Top Up'), href: '/docs/guide/topup', icon: Wallet },
         { title: t('Usage Logs'), href: '/docs/guide/usage-logs', icon: FileText },
         { title: t('Task Management'), href: '/docs/guide/tasks', icon: ListTodo },
+        { title: t('Seedream Image'), href: '/docs/guide/seedream-image', icon: Image },
+        { title: t('Voice Clone'), href: '/docs/guide/voice-clone', icon: Mic },
         { title: t('Model Pricing'), href: '/docs/guide/pricing', icon: BarChart3 },
         { title: t('Subscription'), href: '/docs/guide/subscription', icon: CreditCard },
         { title: t('Chat Apps'), href: '/docs/guide/chat-apps', icon: MessageSquare },

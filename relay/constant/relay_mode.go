@@ -35,6 +35,9 @@ const (
 	RelayModeAudioSpeech        // tts
 	RelayModeAudioTranscription // whisper
 	RelayModeAudioTranslation   // whisper
+	// RelayModeVoiceClone 是 MiniMax 音色复刻：同步返回 voice_id，
+	// 既不是 TTS 音频流，也不是异步任务。
+	RelayModeVoiceClone
 
 	RelayModeSunoFetch
 	RelayModeSunoFetchByID
@@ -82,6 +85,10 @@ func Path2RelayMode(path string) int {
 		relayMode = RelayModeAlphaSearch
 	} else if strings.HasPrefix(path, "/v1/audio/speech") {
 		relayMode = RelayModeAudioSpeech
+	} else if strings.HasPrefix(path, "/v1/audio/voice-clone") {
+		// 必须在 /v1/audio/* 其他前缀之前匹配同一分支族；
+		// 这里独立判断以保证不会被 speech 规则误判。
+		relayMode = RelayModeVoiceClone
 	} else if strings.HasPrefix(path, "/v1/audio/transcriptions") {
 		relayMode = RelayModeAudioTranscription
 	} else if strings.HasPrefix(path, "/v1/audio/translations") {

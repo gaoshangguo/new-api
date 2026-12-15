@@ -136,6 +136,10 @@ func SetRelayRouter(router *gin.Engine) {
 		httpRouter.POST("/audio/speech", func(c *gin.Context) {
 			controller.Relay(c, types.RelayFormatOpenAIAudio)
 		})
+		// 音色复刻：MiniMax sync_clone，返回 voice_id 而非音频流。
+		httpRouter.POST("/audio/voice-clone", func(c *gin.Context) {
+			controller.Relay(c, types.RelayFormatVoiceClone)
+		})
 
 		// rerank related routes
 		httpRouter.POST("/rerank", func(c *gin.Context) {

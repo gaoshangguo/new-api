@@ -1,0 +1,122 @@
+# Seedream 生图
+
+通过 TokenHub 调用火山引擎 Seedream 图片生成模型，支持文生图与参考生图（参考图 + 提示词）。
+
+## 支持模型
+
+| 模型 | model 参数值 | 支持能力 | 提示词上限 | 分辨率 |
+|---|---|---|---|---|
+| Seedream-Image-v5.5 | `seedream-image-v5.5` | 参考生图 / 文生图 | 600 字符 | 1K / 1.5K / 2K |
+| Seedream-Image-v5.0-pro | `seedream-image-v5.0-pro` | 参考生图 / 文生图 | 600 字符 | 1K / 1.5K / 2K |
+| Seedream-Image-v5.0-lite | `seedream-image-v5.0-lite` | 参考生图 / 文生图 | 600 字符 | 2K / 3K / 4K |
+| Seedream-Image-v5.0-flash | `seedream-image-v5.0-flash` | 参考生图 / 文生图 | 600 字符 | 1K / 1.5K / 2K |
+
+> 模型名以 `seedream-image-` 开头的是 TokenHub 渠道；火山直连渠道使用 `seedream-4-0-*` 等不同命名，两者不可混用。
+
+## 接口
+
+```
+POST /v1/images/generations
+Authorization: Bearer <API_KEY>
+Content-Type: application/json
+```
+
+使用标准 OpenAI 生图路径，网关会按模型名自动路由到 TokenHub 渠道。
+
+## 文生图
+
+不传 `images` 即为文生图。
+
+```bash
+curl -X POST 'https://<网关地址>/v1/images/generations' \
+  -H "Authorization: Bearer $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "seedream-image-v5.0-pro",
+    "prompt": "a cat sitting on a windowsill at sunset",
+    "size": "2048x2048"
+  }'
+```
+
+## 参考生图
+
+传入 `images` 即为参考生图，以图中主体为参考结合提示词生成。
+
+```bash
+curl -X POST 'https://<网关地址>/v1/images/generations' \
+  -H "Authorization: Bearer $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "seedream-image-v5.0-pro",
+    "prompt": "a cat sitting on a windowsill at sunset",
+    "images": ["https://example.com/reference.jpg"],
+    "size": "2048x2048"
+  }'
+```
+
+参考图数量上限：`v5.5` / `v5.0-pro` / `v5.0-flash` 最多 10 张，`v5.0-lite` 最多 14 张。支持 URL 与 Base64。
+
+### 图片素材约束
+
+- 格式：jpeg / png / webp / bmp / tiff / gif / heic / heif
+- 单图 ≤ 30MB，请求体 ≤ 20MB
+- 宽高比范围 1:16 ~ 16:1
+- 最小 14×14 像素，总像素 ≤ 3600 万
+
+## 参数说明
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `model` | string | 是 | 见上方模型列表 |
+| `prompt` | string | 是 | 提示词，≤ 600 字符 |
+| `images` | array[string] | 否 | 参考图，不传则为文生图 |
+| `size` | string | 否 | 分辨率档位（`1K`/`1.5K`/`2K`/`3K`/`4K`）或像素值（`2048x2048`），两种写法不可混用 |
+| `watermark` | boolean | 否 | 是否添加「AI 生成」水印，默认 `false` |
+| `response_format` | string | 否 | `url`（12 小时有效）或 `b64_json` |
+
+### 上游专有参数
+
+以下参数通过请求体的同名字段直接透传，不做默认注入：
+
+| 参数 | 说明 | 支持的模型 |
+|---|---|---|
+| `layer_decomposition` | 图层拆分，输出 1 张底图 + 最多 16 个透明图层 | `v5.5` / `v5.0-pro` / `v5.0-flash` |
+| `sequential_image_generation` | 组图模式，`auto` 或 `disabled` | `v5.0-lite` |
+| `sequential_image_generation_options.max_images` | 组图最大数量，1–15 | `v5.0-lite` |
+| `optimize_prompt_options.mode` | 提示词优化，`standard` 或 `fast` | `v5.0-pro`（`fast` 不支持 v5.5/lite/flash） |
+| `background` | `transparent` / `opaque` / `auto` | `v5.5`（`auto`）/ `v5.0-pro` / `v5.0-flash` |
+| `tools.type` | `web_search` 联网搜索 | `v5.0-lite` |
+
+> `n` 参数仅支持 1。若需生成多张，请使用 `sequential_image_generation` 与 `sequential_image_generation_options.max_images`。
+
+## 响应
+
+```json
+{
+  "created": 1787309367,
+  "data": [
+    {
+      "url": "https://example.com/generated.jpg",
+      "size": "2048x2048"
+    }
+  ],
+  "usage": {
+    "prompt_tokens": 0,
+    "completion_tokens": 0,
+    "total_tokens": 60000
+  }
+}
+```
+
+`usage.total_tokens` 来自上游 `tokenhub_usage`，是计费依据。
+
+## 计费
+
+- 按上游返回的 `tokenhub_usage.total_tokens` 计费，扣减额度 = `total_tokens × 模型倍率 × 分组倍率`。
+- 模型需在「系统设置 → 分组与模型定价」中配置倍率，否则请求会被拒绝并提示价格未配置。
+
+## 注意事项
+
+- 生成结果为临时地址，**12 小时后失效**，请及时下载并转存。
+- `response_format=url` 与 `b64_json` 二选一；`b64_json` 会显著增大响应体积。
+- `size` 使用档位时，实际输出尺寸由模型根据提示词描述决定；需要固定尺寸请直接传像素值。

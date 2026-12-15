@@ -71,6 +71,12 @@
     },
     {
       "name": "未实现/Files"
+    },
+    {
+      "name": "图片生成/Seedream"
+    },
+    {
+      "name": "音频/音色复刻"
     }
   ],
   "paths": {
@@ -2835,6 +2841,261 @@
             "BearerAuth": []
           }
         ]
+      }
+    },
+    "/v1/images/generations/seedream": {
+      "post": {
+        "summary": "Seedream 生图（TokenHub）",
+        "deprecated": false,
+        "description": "通过 TokenHub 调用火山引擎 Seedream 图片生成模型。\n\n不传 images 为文生图，传 images 为参考生图。\n模型：seedream-image-v5.5 / v5.0-pro / v5.0-lite / v5.0-flash。\n详见文档「功能指南 → Seedream 生图」。",
+        "operationId": "createSeedreamImage",
+        "tags": [
+          "图片生成/Seedream"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "seedream-image-v5.5 / seedream-image-v5.0-pro / seedream-image-v5.0-lite / seedream-image-v5.0-flash",
+                    "example": "seedream-image-v5.0-pro"
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "description": "文本提示词，不超过 600 字符"
+                  },
+                  "images": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "参考图 URL 或 Base64；不传则为文生图。v5.5/v5.0-pro/v5.0-flash 最多 10 张，v5.0-lite 最多 14 张"
+                  },
+                  "size": {
+                    "type": "string",
+                    "description": "分辨率档位（1K/1.5K/2K/3K/4K）或像素值（如 2048x2048），两种写法不可混用"
+                  },
+                  "watermark": {
+                    "type": "boolean",
+                    "description": "是否添加 AI 生成水印，默认 false"
+                  },
+                  "response_format": {
+                    "type": "string",
+                    "enum": [
+                      "url",
+                      "b64_json"
+                    ],
+                    "description": "url 返回 12 小时有效的下载链接"
+                  },
+                  "layer_decomposition": {
+                    "type": "boolean",
+                    "description": "图层拆分，仅 v5.5 / v5.0-pro / v5.0-flash 支持"
+                  },
+                  "sequential_image_generation": {
+                    "type": "string",
+                    "enum": [
+                      "auto",
+                      "disabled"
+                    ],
+                    "description": "组图模式，仅 v5.0-lite 支持"
+                  },
+                  "sequential_image_generation_options": {
+                    "type": "object",
+                    "properties": {
+                      "max_images": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 15
+                      }
+                    },
+                    "description": "组图配置，仅 v5.0-lite 支持"
+                  }
+                },
+                "required": [
+                  "model",
+                  "prompt"
+                ]
+              },
+              "example": {
+                "model": "seedream-image-v5.0-pro",
+                "prompt": "a cat sitting on a windowsill at sunset",
+                "size": "2048x2048"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "生成成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "created": {
+                      "type": "integer"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "b64_json": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "usage": {
+                      "type": "object",
+                      "properties": {
+                        "total_tokens": {
+                          "type": "integer",
+                          "description": "来自上游 tokenhub_usage，计费依据"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/audio/voice-clone": {
+      "post": {
+        "summary": "MiniMax 音色复刻（TokenHub）",
+        "deprecated": false,
+        "description": "上传参考音频复刻音色，返回可复用的 voice_id。\n\n注意：该接口返回 JSON，不是音频二进制流。\naudio_url、audio_data、file_id 三选一。\n详见文档「功能指南 → MiniMax 音色复刻」。",
+        "operationId": "createVoiceClone",
+        "tags": [
+          "音频/音色复刻"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "model": {
+                    "type": "string",
+                    "description": "固定填 minimax-voice-clone",
+                    "example": "minimax-voice-clone"
+                  },
+                  "audio_url": {
+                    "type": "string",
+                    "description": "待复刻音频的 HTTP(S) 地址；与 audio_data、file_id 三选一"
+                  },
+                  "audio_data": {
+                    "type": "string",
+                    "description": "待复刻音频的 Base64"
+                  },
+                  "file_id": {
+                    "type": "integer",
+                    "description": "已上传音频的文件 ID"
+                  },
+                  "tts_model": {
+                    "type": "string",
+                    "description": "试听用的 TTS 模型，如 minimax-speech-2.8-hd"
+                  },
+                  "voice_id": {
+                    "type": "string",
+                    "description": "自定义音色 ID，8-256 字符，首字符须为英文字母；不传则由上游生成"
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "试听文本，不超过 1000 字符；传入后返回试听音频"
+                  },
+                  "text_validation": {
+                    "type": "string",
+                    "description": "音频样本的预期文本，用于 ASR 相似度校验"
+                  },
+                  "accuracy": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1,
+                    "description": "ASR 相似度阈值，默认 0.7"
+                  },
+                  "output_format": {
+                    "type": "string",
+                    "enum": [
+                      "hex",
+                      "url"
+                    ],
+                    "description": "试听音频返回形式，url 有效期 24 小时"
+                  }
+                },
+                "required": [
+                  "model"
+                ]
+              },
+              "example": {
+                "model": "minimax-voice-clone",
+                "audio_url": "https://example.com/clone-source.wav",
+                "tts_model": "minimax-speech-2.8-hd",
+                "text": "A gentle breeze sweeps across the soft grass.",
+                "output_format": "url"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "复刻成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "voice_id": {
+                      "type": "string",
+                      "description": "复刻得到的音色 ID，后续 TTS 使用"
+                    },
+                    "input_sensitive": {
+                      "type": "boolean"
+                    },
+                    "demo_audio": {
+                      "type": "string",
+                      "description": "试听音频链接；仅当传入 text 时返回"
+                    },
+                    "extra_info": {
+                      "type": "object",
+                      "properties": {
+                        "usage_characters": {
+                          "type": "integer"
+                        },
+                        "audio_length": {
+                          "type": "integer"
+                        }
+                      }
+                    },
+                    "usage": {
+                      "type": "object",
+                      "properties": {
+                        "total_token": {
+                          "type": "integer",
+                          "description": "计费依据"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   },

@@ -35,6 +35,13 @@ func (a *DispatchAdaptor) Init(info *relaycommon.RelayInfo) {
 		if info.ChannelBaseUrl == "" || info.ChannelBaseUrl == constant.ChannelBaseURLs[constant.ChannelTypeTencent] {
 			info.ChannelBaseUrl = tokenHubBaseURL
 		}
+	case IsSeedreamImageModel(model) && info.RelayMode == relayconstant.RelayModeImagesGenerations:
+		// TokenHub Seedream 生图是同步协议，响应结构与 OpenAI 生图一致但
+		// 计费依据是 tokenhub_usage，同样不能走 OpenAI 兼容生图。
+		a.Adaptor = &SeedreamImageAdaptor{}
+		if info.ChannelBaseUrl == "" || info.ChannelBaseUrl == constant.ChannelBaseURLs[constant.ChannelTypeTencent] {
+			info.ChannelBaseUrl = tokenHubBaseURL
+		}
 	case strings.Contains(info.ApiKey, "|"):
 		a.Adaptor = &Adaptor{}
 	default:

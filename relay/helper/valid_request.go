@@ -49,12 +49,34 @@ func GetAndValidateRequest(c *gin.Context, format types.RelayFormat) (request dt
 		request, err = GetAndValidateRerankRequest(c)
 	case types.RelayFormatOpenAIAudio:
 		request, err = GetAndValidAudioRequest(c, relayMode)
+	case types.RelayFormatVoiceClone:
+		// 音色复刻不是 OpenAI 标准端点，请求结构与 AudioRequest 不同，
+		// 因此单独解析为自己的 DTO。
+		request, err = GetAndValidVoiceCloneRequest(c)
 	case types.RelayFormatOpenAIRealtime:
 		request = &dto.BaseRequest{}
 	default:
 		return nil, fmt.Errorf("unsupported relay format: %s", format)
 	}
 	return request, err
+}
+
+func GetAndValidVoiceCloneRequest(c *gin.Context) (*dto.VoiceCloneRequest, error) {
+	request := &dto.VoiceCloneRequest{}
+	if err := common.UnmarshalBodyReusable(c, request); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(request.Model) == "" {
+		return nil, errors.New("model is required")
+	}
+	// 上游要求 audio_url / audio_data / file_id 三选一，
+	// 提前校验避免把必然失败的请求送到上游并消耗额度。
+	if strings.TrimSpace(request.AudioURL) == "" &&
+		strings.TrimSpace(request.AudioData) == "" &&
+		request.FileID == nil {
+		return nil, errors.New("one of audio_url, audio_data or file_id is required")
+	}
+	return request, nil
 }
 
 func GetAndValidAudioRequest(c *gin.Context, relayMode int) (*dto.AudioRequest, error) {

@@ -1,0 +1,116 @@
+# MiniMax 音色复刻
+
+上传一段参考音频，复刻说话人音色，返回可复用的 `voice_id`。后续在语音合成时传入该 `voice_id`，即可让任意文本以此音色朗读。
+
+## 接口
+
+```
+POST /v1/audio/voice-clone
+Authorization: Bearer <API_KEY>
+Content-Type: application/json
+```
+
+> 该端点不是 OpenAI 标准音频接口：它返回 JSON（含 `voice_id`），而不是音频二进制流。
+
+## 请求示例
+
+```bash
+curl -X POST 'https://<网关地址>/v1/audio/voice-clone' \
+  -H "Authorization: Bearer $API_KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "minimax-voice-clone",
+    "audio_url": "https://example.com/clone-source.wav",
+    "tts_model": "minimax-speech-2.8-hd",
+    "text": "A gentle breeze sweeps across the soft grass.",
+    "output_format": "url"
+  }'
+```
+
+## 请求参数
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `model` | string | 是 | 固定填 `minimax-voice-clone` |
+| `audio_url` | string | 否 | 待复刻音频的 HTTP(S) 地址 |
+| `audio_data` | string | 否 | 待复刻音频的 Base64 |
+| `file_id` | integer | 否 | 已上传音频的文件 ID |
+| `tts_model` | string | 否 | 试听用的 TTS 模型，如 `minimax-speech-2.8-hd` |
+| `voice_id` | string | 否 | 自定义音色 ID；不传则由上游生成 |
+| `text` | string | 否 | 试听文本，≤ 1000 字符；传入后返回试听音频 |
+| `text_validation` | string | 否 | 音频样本的预期文本，用于 ASR 相似度校验 |
+| `accuracy` | number | 否 | ASR 相似度阈值，默认 `0.7`，范围 `[0, 1]` |
+| `output_format` | string | 否 | `hex`（默认）或 `url`（24 小时有效） |
+
+> `audio_url`、`audio_data`、`file_id` **三选一**，至少传一个，否则请求会被拒绝。
+
+### 音频规范
+
+- 格式：mp3 / m4a / wav
+- 建议时长 10 秒 – 5 分钟
+- 大小 ≤ 20MB
+
+### 自定义 voice_id 规则
+
+若自行指定 `voice_id`：
+
+- 长度 8–256
+- 首字符必须是英文字母
+- 允许字母、数字、`-`、`_`
+- 末位不可为 `-` 或 `_`
+
+## 响应
+
+```json
+{
+  "voice_id": "MiniMax001-xxxxxxxx",
+  "input_sensitive": false,
+  "demo_audio": "https://example.com/demo.mp3",
+  "extra_info": {
+    "audio_length": 11124,
+    "audio_sample_rate": 32000,
+    "audio_size": 179926,
+    "bitrate": 128000,
+    "word_count": 18,
+    "usage_characters": 18
+  },
+  "usage": {
+    "total_token": 1920
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `voice_id` | 复刻成功返回的音色 ID，后续 TTS 使用 |
+| `input_sensitive` | 输入音频是否命中风控 |
+| `demo_audio` | 试听音频链接（`output_format` 决定形式）；仅当传入 `text` 时返回 |
+| `extra_info` | 试听音频元信息与计费字符数；仅当传入 `text` 时返回 |
+| `usage.total_token` | 本次消耗 token 总量 |
+
+## 计费
+
+- 按上游返回的 `usage.total_token` **在复刻请求时直接扣费**。
+- 若上游未返回 `usage`，回落到 `extra_info.usage_characters`（试听字符数）。
+- 两者都缺失时按请求文本的估算 token 计费。
+- 扣减额度 = `token 数 × 模型倍率 × 分组倍率`。
+
+> **与上游计费口径的差异**：上游文档说明「复刻本身免费，首次使用该音色做 TTS 时才收取复刻费」。本网关按复刻请求直接计费，因此即使用户复刻后从未使用该音色，也会产生费用。若需与上游口径完全一致，请联系管理员调整计费策略。
+
+## 注意事项
+
+- **音色有效期**：复刻得到的临时音色若 **7 天内**未正式调用，上游会删除该音色。请及时在 TTS 中使用。
+- 网关不持久化 `voice_id`，请调用方自行保存。音色被上游回收后，后续 TTS 会失败。
+- 生成结果中的 `demo_audio` 链接有效期取决于 `output_format`（`url` 为 24 小时）。
+- `input_sensitive=true` 表示输入音频命中风控，此时音色通常不可用。
+
+## 错误码
+
+上游业务错误通过 `base_resp.status_code` 返回，网关会将其转换为标准错误响应。常见情况：
+
+| 场景 | 说明 |
+|---|---|
+| 缺少音频来源 | `audio_url` / `audio_data` / `file_id` 均未提供 |
+| 音频不合规 | 格式、时长或大小超出约束 |
+| ASR 相似度不足 | 传入 `text_validation` 但识别相似度低于 `accuracy` |
+| 风控拦截 | 输入音频命中风控 |

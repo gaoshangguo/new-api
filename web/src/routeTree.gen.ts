@@ -69,11 +69,13 @@ import { Route as DocsGuideApiKeysRouteImport } from './routes/docs/guide/api-ke
 import { Route as DocsGuideChatAppsRouteImport } from './routes/docs/guide/chat-apps'
 import { Route as DocsGuidePersonalSettingsRouteImport } from './routes/docs/guide/personal-settings'
 import { Route as DocsGuidePricingRouteImport } from './routes/docs/guide/pricing'
+import { Route as DocsGuideSeedreamImageRouteImport } from './routes/docs/guide/seedream-image'
 import { Route as DocsGuideSubscriptionRouteImport } from './routes/docs/guide/subscription'
 import { Route as DocsGuideTasksRouteImport } from './routes/docs/guide/tasks'
 import { Route as DocsGuideTokensRouteImport } from './routes/docs/guide/tokens'
 import { Route as DocsGuideTopupRouteImport } from './routes/docs/guide/topup'
 import { Route as DocsGuideUsageLogsRouteImport } from './routes/docs/guide/usage-logs'
+import { Route as DocsGuideVoiceCloneRouteImport } from './routes/docs/guide/voice-clone'
 import { Route as PricingModelIdIndexRouteImport } from './routes/pricing/$modelId/index'
 import { Route as AuthenticatedSystemSettingsAuthIndexRouteImport } from './routes/_authenticated/system-settings/auth/index'
 import { Route as AuthenticatedSystemSettingsAuthSectionRouteImport } from './routes/_authenticated/system-settings/auth/$section'
@@ -412,6 +414,11 @@ const DocsGuidePricingRoute = DocsGuidePricingRouteImport.update({
   path: '/guide/pricing',
   getParentRoute: () => DocsRouteRoute,
 } as any)
+const DocsGuideSeedreamImageRoute = DocsGuideSeedreamImageRouteImport.update({
+  id: '/guide/seedream-image',
+  path: '/guide/seedream-image',
+  getParentRoute: () => DocsRouteRoute,
+} as any)
 const DocsGuideSubscriptionRoute = DocsGuideSubscriptionRouteImport.update({
   id: '/guide/subscription',
   path: '/guide/subscription',
@@ -435,6 +442,11 @@ const DocsGuideTopupRoute = DocsGuideTopupRouteImport.update({
 const DocsGuideUsageLogsRoute = DocsGuideUsageLogsRouteImport.update({
   id: '/guide/usage-logs',
   path: '/guide/usage-logs',
+  getParentRoute: () => DocsRouteRoute,
+} as any)
+const DocsGuideVoiceCloneRoute = DocsGuideVoiceCloneRouteImport.update({
+  id: '/guide/voice-clone',
+  path: '/guide/voice-clone',
   getParentRoute: () => DocsRouteRoute,
 } as any)
 const PricingModelIdIndexRoute = PricingModelIdIndexRouteImport.update({
@@ -571,11 +583,13 @@ export interface FileRoutesByFullPath {
   '/docs/guide/chat-apps': typeof DocsGuideChatAppsRoute
   '/docs/guide/personal-settings': typeof DocsGuidePersonalSettingsRoute
   '/docs/guide/pricing': typeof DocsGuidePricingRoute
+  '/docs/guide/seedream-image': typeof DocsGuideSeedreamImageRoute
   '/docs/guide/subscription': typeof DocsGuideSubscriptionRoute
   '/docs/guide/tasks': typeof DocsGuideTasksRoute
   '/docs/guide/tokens': typeof DocsGuideTokensRoute
   '/docs/guide/topup': typeof DocsGuideTopupRoute
   '/docs/guide/usage-logs': typeof DocsGuideUsageLogsRoute
+  '/docs/guide/voice-clone': typeof DocsGuideVoiceCloneRoute
   '/business/': typeof AuthenticatedBusinessIndexRoute
   '/channels/': typeof AuthenticatedChannelsIndexRoute
   '/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -649,11 +663,13 @@ export interface FileRoutesByTo {
   '/docs/guide/chat-apps': typeof DocsGuideChatAppsRoute
   '/docs/guide/personal-settings': typeof DocsGuidePersonalSettingsRoute
   '/docs/guide/pricing': typeof DocsGuidePricingRoute
+  '/docs/guide/seedream-image': typeof DocsGuideSeedreamImageRoute
   '/docs/guide/subscription': typeof DocsGuideSubscriptionRoute
   '/docs/guide/tasks': typeof DocsGuideTasksRoute
   '/docs/guide/tokens': typeof DocsGuideTokensRoute
   '/docs/guide/topup': typeof DocsGuideTopupRoute
   '/docs/guide/usage-logs': typeof DocsGuideUsageLogsRoute
+  '/docs/guide/voice-clone': typeof DocsGuideVoiceCloneRoute
   '/business': typeof AuthenticatedBusinessIndexRoute
   '/channels': typeof AuthenticatedChannelsIndexRoute
   '/dashboard': typeof AuthenticatedDashboardIndexRoute
@@ -732,11 +748,13 @@ export interface FileRoutesById {
   '/docs/guide/chat-apps': typeof DocsGuideChatAppsRoute
   '/docs/guide/personal-settings': typeof DocsGuidePersonalSettingsRoute
   '/docs/guide/pricing': typeof DocsGuidePricingRoute
+  '/docs/guide/seedream-image': typeof DocsGuideSeedreamImageRoute
   '/docs/guide/subscription': typeof DocsGuideSubscriptionRoute
   '/docs/guide/tasks': typeof DocsGuideTasksRoute
   '/docs/guide/tokens': typeof DocsGuideTokensRoute
   '/docs/guide/topup': typeof DocsGuideTopupRoute
   '/docs/guide/usage-logs': typeof DocsGuideUsageLogsRoute
+  '/docs/guide/voice-clone': typeof DocsGuideVoiceCloneRoute
   '/_authenticated/business/': typeof AuthenticatedBusinessIndexRoute
   '/_authenticated/channels/': typeof AuthenticatedChannelsIndexRoute
   '/_authenticated/dashboard/': typeof AuthenticatedDashboardIndexRoute
@@ -814,11 +832,13 @@ export interface FileRouteTypes {
     | '/docs/guide/chat-apps'
     | '/docs/guide/personal-settings'
     | '/docs/guide/pricing'
+    | '/docs/guide/seedream-image'
     | '/docs/guide/subscription'
     | '/docs/guide/tasks'
     | '/docs/guide/tokens'
     | '/docs/guide/topup'
     | '/docs/guide/usage-logs'
+    | '/docs/guide/voice-clone'
     | '/business/'
     | '/channels/'
     | '/dashboard/'
@@ -892,11 +912,13 @@ export interface FileRouteTypes {
     | '/docs/guide/chat-apps'
     | '/docs/guide/personal-settings'
     | '/docs/guide/pricing'
+    | '/docs/guide/seedream-image'
     | '/docs/guide/subscription'
     | '/docs/guide/tasks'
     | '/docs/guide/tokens'
     | '/docs/guide/topup'
     | '/docs/guide/usage-logs'
+    | '/docs/guide/voice-clone'
     | '/business'
     | '/channels'
     | '/dashboard'
@@ -974,11 +996,13 @@ export interface FileRouteTypes {
     | '/docs/guide/chat-apps'
     | '/docs/guide/personal-settings'
     | '/docs/guide/pricing'
+    | '/docs/guide/seedream-image'
     | '/docs/guide/subscription'
     | '/docs/guide/tasks'
     | '/docs/guide/tokens'
     | '/docs/guide/topup'
     | '/docs/guide/usage-logs'
+    | '/docs/guide/voice-clone'
     | '/_authenticated/business/'
     | '/_authenticated/channels/'
     | '/_authenticated/dashboard/'
@@ -1453,6 +1477,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DocsGuidePricingRouteImport
       parentRoute: typeof DocsRouteRoute
     }
+    '/docs/guide/seedream-image': {
+      id: '/docs/guide/seedream-image'
+      path: '/guide/seedream-image'
+      fullPath: '/docs/guide/seedream-image'
+      preLoaderRoute: typeof DocsGuideSeedreamImageRouteImport
+      parentRoute: typeof DocsRouteRoute
+    }
     '/docs/guide/subscription': {
       id: '/docs/guide/subscription'
       path: '/guide/subscription'
@@ -1486,6 +1517,13 @@ declare module '@tanstack/react-router' {
       path: '/guide/usage-logs'
       fullPath: '/docs/guide/usage-logs'
       preLoaderRoute: typeof DocsGuideUsageLogsRouteImport
+      parentRoute: typeof DocsRouteRoute
+    }
+    '/docs/guide/voice-clone': {
+      id: '/docs/guide/voice-clone'
+      path: '/guide/voice-clone'
+      fullPath: '/docs/guide/voice-clone'
+      preLoaderRoute: typeof DocsGuideVoiceCloneRouteImport
       parentRoute: typeof DocsRouteRoute
     }
     '/pricing/$modelId/': {
@@ -1754,11 +1792,13 @@ interface DocsRouteRouteChildren {
   DocsGuideChatAppsRoute: typeof DocsGuideChatAppsRoute
   DocsGuidePersonalSettingsRoute: typeof DocsGuidePersonalSettingsRoute
   DocsGuidePricingRoute: typeof DocsGuidePricingRoute
+  DocsGuideSeedreamImageRoute: typeof DocsGuideSeedreamImageRoute
   DocsGuideSubscriptionRoute: typeof DocsGuideSubscriptionRoute
   DocsGuideTasksRoute: typeof DocsGuideTasksRoute
   DocsGuideTokensRoute: typeof DocsGuideTokensRoute
   DocsGuideTopupRoute: typeof DocsGuideTopupRoute
   DocsGuideUsageLogsRoute: typeof DocsGuideUsageLogsRoute
+  DocsGuideVoiceCloneRoute: typeof DocsGuideVoiceCloneRoute
   DocsApiReferenceIndexRoute: typeof DocsApiReferenceIndexRoute
 }
 
@@ -1772,11 +1812,13 @@ const DocsRouteRouteChildren: DocsRouteRouteChildren = {
   DocsGuideChatAppsRoute: DocsGuideChatAppsRoute,
   DocsGuidePersonalSettingsRoute: DocsGuidePersonalSettingsRoute,
   DocsGuidePricingRoute: DocsGuidePricingRoute,
+  DocsGuideSeedreamImageRoute: DocsGuideSeedreamImageRoute,
   DocsGuideSubscriptionRoute: DocsGuideSubscriptionRoute,
   DocsGuideTasksRoute: DocsGuideTasksRoute,
   DocsGuideTokensRoute: DocsGuideTokensRoute,
   DocsGuideTopupRoute: DocsGuideTopupRoute,
   DocsGuideUsageLogsRoute: DocsGuideUsageLogsRoute,
+  DocsGuideVoiceCloneRoute: DocsGuideVoiceCloneRoute,
   DocsApiReferenceIndexRoute: DocsApiReferenceIndexRoute,
 }
 
