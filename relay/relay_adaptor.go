@@ -39,6 +39,7 @@ import (
 	"github.com/QuantumNous/new-api/relay/channel/task/hailuo"
 	taskjimeng "github.com/QuantumNous/new-api/relay/channel/task/jimeng"
 	"github.com/QuantumNous/new-api/relay/channel/task/kling"
+	taskmagi "github.com/QuantumNous/new-api/relay/channel/task/magi"
 	tasksora "github.com/QuantumNous/new-api/relay/channel/task/sora"
 	"github.com/QuantumNous/new-api/relay/channel/task/suno"
 	tasktencent "github.com/QuantumNous/new-api/relay/channel/task/tencent"
@@ -171,6 +172,8 @@ func GetTaskAdaptor(platform constant.TaskPlatform) channel.TaskAdaptor {
 			return &hailuo.TaskAdaptor{}
 		case constant.ChannelTypeTencent:
 			return &tasktencent.TaskAdaptor{}
+		case constant.ChannelTypeMagi:
+			return &taskmagi.TaskAdaptor{}
 		}
 	}
 	return nil

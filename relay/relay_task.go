@@ -533,10 +533,9 @@ func tryRealtimeFetch(task *model.Task, isOpenAIVideoAPI bool) []byte {
 		return nil
 	}
 
-	baseURL := constant.ChannelBaseURLs[channelModel.Type]
-	if channelModel.GetBaseURL() != "" {
-		baseURL = channelModel.GetBaseURL()
-	}
+	// GetBaseURL 在渠道未显式配置时会回退到该类型的默认地址，
+	// 并对越界类型返回空值（由适配器给出明确错误）。
+	baseURL := channelModel.GetBaseURL()
 	proxy := channelModel.GetSetting().Proxy
 	adaptor := GetTaskAdaptor(constant.TaskPlatform(strconv.Itoa(channelModel.Type)))
 	if adaptor == nil {

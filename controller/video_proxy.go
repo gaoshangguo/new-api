@@ -114,6 +114,20 @@ func VideoProxy(c *gin.Context) {
 	case constant.ChannelTypeOpenAI, constant.ChannelTypeSora:
 		videoURL = fmt.Sprintf("%s/v1/videos/%s/content", baseURL, task.GetUpstreamTaskID())
 		req.Header.Set("Authorization", "Bearer "+channel.Key)
+	case constant.ChannelTypeMagi:
+		// magi-2 的结果是签名链接，有效期仅 1 小时，且下载必须带 Bearer 认证。
+		// 存量链接可能已过期，因此这里先查一次任务拿最新链接。
+		refreshed, refreshErr := refreshMagiVideoURL(c.Request.Context(), channel, task, proxy)
+		if refreshErr != nil {
+			logger.LogWarn(c.Request.Context(), fmt.Sprintf("Failed to refresh magi video URL for task %s: %s", taskID, refreshErr.Error()))
+			refreshed = ""
+		}
+		if refreshed != "" {
+			videoURL = refreshed
+		} else {
+			videoURL = task.GetResultURL()
+		}
+		req.Header.Set("Authorization", "Bearer "+channel.Key)
 	default:
 		// Video URL is stored in PrivateData.ResultURL (fallback to FailReason for old data)
 		videoURL = task.GetResultURL()

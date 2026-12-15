@@ -164,6 +164,17 @@ export const CHANNEL_TYPE_CONFIGS: Record<number, ChannelTypeConfig> = {
       models: 'Models',
     },
   },
+  61: {
+    id: 61,
+    name: CHANNEL_TYPES[61],
+    icon: 'doubao',
+    hints: {
+      baseUrl:
+        'Required: the magi gateway base URL, for example https://<gateway>/v2/llm',
+      key: 'magi gateway API token',
+      models: 'magi-2',
+    },
+  },
 }
 
 /**

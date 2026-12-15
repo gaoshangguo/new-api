@@ -572,7 +572,7 @@ func (channel *Channel) GetBaseURL() string {
 		return ""
 	}
 	url := *channel.BaseURL
-	if url == "" {
+	if url == "" && channel.Type >= 0 && channel.Type < len(constant.ChannelBaseURLs) {
 		url = constant.ChannelBaseURLs[channel.Type]
 	}
 	return url

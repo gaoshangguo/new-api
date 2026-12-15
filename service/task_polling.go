@@ -456,10 +456,9 @@ func updateVideoSingleTask(ctx context.Context, adaptor TaskPollingAdaptor, ch *
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	baseURL := constant.ChannelBaseURLs[ch.Type]
-	if ch.GetBaseURL() != "" {
-		baseURL = ch.GetBaseURL()
-	}
+	// GetBaseURL 在渠道未显式配置时会回退到该类型的默认地址，
+	// 并对越界类型返回空值（由适配器给出明确错误）。
+	baseURL := ch.GetBaseURL()
 	proxy := ch.GetSetting().Proxy
 
 	task := taskM[taskId]

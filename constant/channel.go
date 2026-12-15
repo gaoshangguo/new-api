@@ -58,7 +58,10 @@ const (
 	ChannelTypeAdvancedCustom = 58
 	ChannelTypeSub2API        = 59
 	ChannelTypeNewAPI         = 60
-	ChannelTypeDummy          // this one is only for count, do not add any channel after this
+	ChannelTypeMagi           = 61
+	// ChannelTypeDummy 是渠道类型计数哨兵，必须显式赋值以保持唯一：
+	// 它是"最大真实类型 + 1"，供 controller/model.go 的 `<= Dummy` 遍历使用。
+	ChannelTypeDummy = 62 // this one is only for count, do not add any channel after this
 
 )
 
@@ -124,6 +127,7 @@ var ChannelBaseURLs = []string{
 	"",                                          //58
 	"",                                          //59
 	"",                                          //60
+	"",                                          //61
 }
 
 var ChannelTypeNames = map[int]string{
@@ -184,6 +188,7 @@ var ChannelTypeNames = map[int]string{
 	ChannelTypeAdvancedCustom: "Advanced Custom",
 	ChannelTypeSub2API:        "Sub2API",
 	ChannelTypeNewAPI:         "New API",
+	ChannelTypeMagi:           "Magi",
 }
 
 func GetChannelTypeName(channelType int) string {

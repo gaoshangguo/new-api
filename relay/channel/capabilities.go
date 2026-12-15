@@ -117,6 +117,7 @@ var channelCapabilityTable = map[int]ChannelCapabilities{
 	constant.ChannelTypeDoubaoVideo:    perCallCapabilities(),
 	constant.ChannelTypeSora:           perCallCapabilities(),
 	constant.ChannelTypeReplicate:      perCallCapabilities(),
+	constant.ChannelTypeMagi:           perCallCapabilities(),
 }
 
 // GetChannelCapabilities 返回渠道类型的能力声明。
