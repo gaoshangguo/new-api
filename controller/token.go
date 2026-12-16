@@ -340,6 +340,21 @@ func AddToken(c *gin.Context) {
 		})
 		return
 	}
+	// Self-service project key: an enterprise owner may create a key directly in
+	// one of their own projects instead of creating it first and then having a
+	// platform manager bind it by numeric ID. A negative ID is rejected here
+	// rather than stored, because the runtime binding check treats every
+	// non-positive ProjectId as an ordinary personal key.
+	if token.ProjectId != 0 {
+		if token.ProjectId < 0 {
+			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
+			return
+		}
+		if err := model.ValidateBusinessProjectTokenOwnership(token.ProjectId, c.GetInt("id")); err != nil {
+			common.ApiError(c, err)
+			return
+		}
+	}
 	if token.Group == "auto" {
 		if !setTokenAutoGroups(c, &token, request.AutoGroups.Groups) {
 			return
@@ -356,6 +371,7 @@ func AddToken(c *gin.Context) {
 	}
 	cleanToken := model.Token{
 		UserId:                c.GetInt("id"),
+		ProjectId:             token.ProjectId,
 		Name:                  token.Name,
 		Key:                   key,
 		CreatedTime:           common.GetTimestamp(),

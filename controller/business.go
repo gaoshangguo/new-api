@@ -308,6 +308,17 @@ func GetMyCompany(c *gin.Context) {
 	common.ApiSuccess(c, company)
 }
 
+// ListMyBusinessProjects lists the projects owned by the caller so an enterprise
+// owner can choose a project while creating a key themselves.
+func ListMyBusinessProjects(c *gin.Context) {
+	projects, err := model.ListOwnedBusinessProjects(c.GetInt("id"))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, projects)
+}
+
 // GetUserDashboardSummary 用户端控制台汇总（P0-04）：可用/冻结余额、用量、
 // 24 小时错误率与待办提醒。
 func GetUserDashboardSummary(c *gin.Context) {
@@ -504,6 +515,68 @@ func AssignBusinessProjectToken(c *gin.Context) {
 		return
 	}
 	recordManageAudit(c, "project.token.assign", map[string]interface{}{"project_id": projectID, "token_id": tokenID, "reason": input.Reason})
+	common.ApiSuccess(c, gin.H{"project_id": projectID, "token_id": tokenID})
+}
+
+func ListBusinessProjectTokenCandidates(c *gin.Context) {
+	projectID, err := businessPathID(c, "id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	tokens, err := model.ListBusinessProjectTokenCandidates(projectID)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, tokens)
+}
+
+// CreateBusinessProjectToken provisions a project key in one step so a console
+// user never has to create a key elsewhere and then look up its numeric ID.
+func CreateBusinessProjectToken(c *gin.Context) {
+	projectID, err := businessPathID(c, "id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input model.BusinessProjectTokenCreateInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	token, err := model.CreateBusinessProjectToken(projectID, input, businessAuditActor(c))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, token.UserId, "project.token.create", map[string]interface{}{"project_id": projectID, "token_id": token.Id, "name": token.Name})
+	common.ApiSuccess(c, token)
+}
+
+func UnbindBusinessProjectToken(c *gin.Context) {
+	projectID, err := businessPathID(c, "id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	tokenID, err := businessPathID(c, "token_id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := model.UnbindBusinessProjectToken(projectID, tokenID, input.Reason, businessAuditActor(c)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAudit(c, "project.token.unbind", map[string]interface{}{"project_id": projectID, "token_id": tokenID, "reason": input.Reason})
 	common.ApiSuccess(c, gin.H{"project_id": projectID, "token_id": tokenID})
 }
 

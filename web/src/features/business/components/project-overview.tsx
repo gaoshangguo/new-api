@@ -287,7 +287,7 @@ export function ProjectOverview() {
                         size='sm'
                         onClick={() => setBindProject(project)}
                       >
-                        {t('Bind key')}
+                        {t('API keys')}
                       </Button>
                       <Button
                         type='button'
@@ -376,6 +376,7 @@ export function ProjectOverview() {
           open={bindProject !== null}
           onOpenChange={(open) => { if (!open) setBindProject(null) }}
           projectId={bindProject.id}
+          budgetQuota={bindProject.budget_quota}
           onSaved={invalidateProjects}
         />
       ) : null}

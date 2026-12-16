@@ -342,6 +342,57 @@ export async function getBusinessProjectTokens(projectId: number) {
   return response.data.data
 }
 
+export type BusinessProjectTokenCandidate = {
+  id: number
+  name: string
+  key: string
+  project_id: number
+  status: number
+}
+
+export async function getBusinessProjectTokenCandidates(projectId: number) {
+  const response = await api.get<
+    ApiResponse<BusinessProjectTokenCandidate[]>
+  >(`/api/business/projects/${projectId}/token-candidates`)
+  return response.data.data
+}
+
+export async function createBusinessProjectToken(
+  projectId: number,
+  payload: {
+    name: string
+    unlimited_quota: boolean
+    remain_quota?: number
+    expired_time?: number
+  }
+) {
+  const response = await api.post<ApiResponse<unknown>>(
+    `/api/business/projects/${projectId}/tokens`,
+    payload
+  )
+  return response.data
+}
+
+export async function unbindBusinessProjectToken(
+  projectId: number,
+  tokenId: number,
+  reason: string
+) {
+  const response = await api.delete<ApiResponse<unknown>>(
+    `/api/business/projects/${projectId}/tokens/${tokenId}`,
+    { data: { reason } }
+  )
+  return response.data
+}
+
+/** Projects the caller owns; used to scope a self-service key creation. */
+export async function getMyBusinessProjects() {
+  const response = await api.get<ApiResponse<BusinessProject[]>>(
+    '/api/business/self/projects'
+  )
+  return response.data.data
+}
+
 export type BusinessProjectMutation = {
   name: string
   budget_quota?: number

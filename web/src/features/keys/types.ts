@@ -24,6 +24,7 @@ import { z } from 'zod'
 
 export const apiKeySchema = z.object({
   id: z.number(),
+  project_id: z.number().default(0),
   name: z.string(),
   key: z.string(),
   status: z.number(), // 1: enabled, 2: disabled, 3: expired, 4: exhausted
@@ -106,6 +107,8 @@ export interface ApiKeyFormData {
   max_concurrent_requests: number
   rate_limit_rpm: number
   rate_limit_tpm: number
+  /** Enterprise owners can create a key directly inside one of their projects. */
+  project_id?: number
 }
 
 export interface TokenAutoGroupsConfig {

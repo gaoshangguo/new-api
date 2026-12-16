@@ -25,6 +25,7 @@ import {
   ExternalLink,
   ArrowRightLeft,
   Copy,
+  Hash,
   Link,
   Loader2,
 } from 'lucide-react'
@@ -238,6 +239,18 @@ export function DataTableRowActions<TData>({
         modal={false}
         onOpenChange={handleMenuOpenChange}
       >
+        <DropdownMenuItem
+          onClick={async () => {
+            const ok = await copyToClipboard(String(apiKey.id))
+            if (ok) toast.success(t('Copied'))
+          }}
+        >
+          {t('Copy Key ID')}
+          <DropdownMenuShortcut>
+            <Hash size={16} />
+          </DropdownMenuShortcut>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={async () => {
             const realKey = getCachedRealKey()

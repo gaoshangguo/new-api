@@ -60,8 +60,17 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { getMyBusinessProjects } from '@/features/business/api'
 import { useStatus } from '@/hooks/use-status'
 import { getUserModels, getUserGroups } from '@/lib/api'
 import { getCurrencyDisplay, getCurrencyLabel } from '@/lib/currency'
@@ -153,6 +162,19 @@ export function ApiKeysMutateDrawer({
     enabled: open,
     staleTime: 0,
   })
+
+  // An enterprise owner can scope a new key to one of their own projects. The
+  // list is empty for ordinary users, so the selector never appears for them.
+  const { data: ownedProjectsData } = useQuery({
+    queryKey: ['business', 'self-projects'],
+    queryFn: getMyBusinessProjects,
+    enabled: open && !isUpdate,
+    staleTime: 60 * 1000,
+  })
+  const ownedProjects = useMemo(
+    () => ownedProjectsData ?? [],
+    [ownedProjectsData]
+  )
 
   const models = modelsData?.data || []
   const groups = useMemo<ApiKeyGroupOption[]>(
@@ -441,6 +463,62 @@ export function ApiKeysMutateDrawer({
                   </FormItem>
                 )}
               />
+
+              {!isUpdate && ownedProjects.length > 0 && (
+                <FormField
+                  control={form.control}
+                  name='project_id'
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>{t('Project')}</FormLabel>
+                      <Select
+                        items={[
+                          { value: '0', label: t('Personal (no project)') },
+                          ...ownedProjects.map((project) => ({
+                            value: String(project.id),
+                            label: `${project.name} (#${project.id})`,
+                          })),
+                        ]}
+                        value={String(field.value ?? 0)}
+                        onValueChange={(value) => {
+                          field.onChange(
+                            value === '0' ? undefined : Number(value)
+                          )
+                        }}
+                      >
+                        <FormControl>
+                          <SelectTrigger className='w-full'>
+                            <SelectValue
+                              placeholder={t('Personal (no project)')}
+                            />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent alignItemWithTrigger={false}>
+                          <SelectGroup>
+                            <SelectItem value='0'>
+                              {t('Personal (no project)')}
+                            </SelectItem>
+                            {ownedProjects.map((project) => (
+                              <SelectItem
+                                key={project.id}
+                                value={String(project.id)}
+                              >
+                                {`${project.name} (#${project.id})`}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      <FormDescription>
+                        {t(
+                          'Keys created in a project are subject to its budget and model controls.'
+                        )}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
 
               {selectedGroup === 'auto' && (
                 <FormField

@@ -33,6 +33,8 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 		businessRoute.POST("/companies/self", controller.CreateSelfCompany)
 		businessRoute.PUT("/companies/self/:id", controller.UpdateSelfCompany)
 		businessRoute.GET("/self/company", controller.GetMyCompany)
+		// 企业 owner 自助把 Key 建到自己项目下：先列出可归属的项目。
+		businessRoute.GET("/self/projects", controller.ListMyBusinessProjects)
 
 		// 平台管理账户在建客户时与建好后都可勾选账号，这里提供统一的候选人搜索。
 		businessRoute.GET("/companies/user-candidates", middleware.RequirePermission(authz.BusinessCompanyRead), controller.ListCompanyUserCandidates)
@@ -66,7 +68,10 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			projectRoute.PUT("/:id", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.UpdateBusinessProject)
 			projectRoute.GET("/:id/summary", middleware.RequirePermission(authz.BusinessProjectRead), controller.GetBusinessProjectSummary)
 			projectRoute.GET("/:id/tokens", middleware.RequirePermission(authz.BusinessProjectRead), controller.ListBusinessProjectTokens)
+			projectRoute.POST("/:id/tokens", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.CreateBusinessProjectToken)
+			projectRoute.GET("/:id/token-candidates", middleware.RequirePermission(authz.BusinessProjectRead), controller.ListBusinessProjectTokenCandidates)
 			projectRoute.POST("/:id/tokens/:token_id", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.AssignBusinessProjectToken)
+			projectRoute.DELETE("/:id/tokens/:token_id", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.UnbindBusinessProjectToken)
 		}
 
 		financeRoute := businessRoute.Group("/finance")
