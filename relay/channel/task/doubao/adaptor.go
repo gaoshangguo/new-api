@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -129,10 +130,13 @@ func (a *TaskAdaptor) BuildRequestURL(_ *relaycommon.RelayInfo) (string, error) 
 }
 
 // BuildRequestHeader sets required headers.
-func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, _ *relaycommon.RelayInfo) error {
+func (a *TaskAdaptor) BuildRequestHeader(_ *gin.Context, req *http.Request, info *relaycommon.RelayInfo) error {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+a.apiKey)
+	if info != nil && info.PublicTaskID != "" {
+		req.Header.Set("Idempotency-Key", info.PublicTaskID)
+	}
 	return nil
 }
 
@@ -151,7 +155,7 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 		return nil
 	}
 	ratios := make(map[string]float64)
-	resolution, _ := req.Metadata["resolution"].(string)
+	resolution := resolveRequestResolution(req.Metadata)
 
 	if billing_setting.GetBillingMode(info.OriginModelName) == billing_setting.BillingModePerDuration {
 		// 参考视频输入会切换到差异价格表，倍率必须按同一变体解析。
@@ -166,7 +170,7 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	}
 
 	// 时长作为计费乘数，必须是用户输入并经上限钳制，防止溢出成负扣费。
-	if seconds := resolveDurationSeconds(req.Duration, req.Seconds); seconds > 0 {
+	if seconds := resolveDurationSeconds(&req); seconds > 0 {
 		ratios["seconds"] = float64(seconds)
 	}
 	if len(ratios) == 0 {
@@ -175,16 +179,77 @@ func (a *TaskAdaptor) EstimateBilling(c *gin.Context, info *relaycommon.RelayInf
 	return ratios
 }
 
+// resolveRequestResolution 返回请求的输出分辨率，缺省时按方舟兼容接口的默认值：
+// 普通任务 720p，draft 样片 480p。
+func resolveRequestResolution(metadata map[string]interface{}) string {
+	if raw, ok := metadata["resolution"].(string); ok {
+		if resolution := strings.TrimSpace(raw); resolution != "" {
+			return resolution
+		}
+	}
+	if draft, ok := metadata["draft"].(bool); ok && draft {
+		return "480p"
+	}
+	if draft, ok := metadata["draft"].(string); ok && strings.EqualFold(strings.TrimSpace(draft), "true") {
+		return "480p"
+	}
+	return "720p"
+}
+
 // resolveDurationSeconds 解析请求时长并钳制到 MaxTaskDurationSeconds 上限。
-// 时长字段可能来自 metadata 旁路，因此校验后仍在此处防御性钳制。
-func resolveDurationSeconds(duration int, seconds string) int {
-	if duration <= 0 && seconds != "" {
-		duration, _ = strconv.Atoi(seconds)
+// 优先取顶层 duration/seconds，其次读取 metadata 中的时长字段；所有来源都经
+// 上限钳制，避免 metadata 旁路绕过计费乘数的安全边界。
+func resolveDurationSeconds(req *relaycommon.TaskSubmitReq) int {
+	duration := req.Duration
+	if duration <= 0 && req.Seconds != "" {
+		duration, _ = strconv.Atoi(strings.TrimSpace(req.Seconds))
+	}
+	if duration <= 0 {
+		duration = metadataDurationSeconds(req.Metadata)
 	}
 	if duration <= 0 {
 		return 0
 	}
 	return min(duration, relaycommon.MaxTaskDurationSeconds)
+}
+
+func metadataDurationSeconds(metadata map[string]interface{}) int {
+	if metadata == nil {
+		return 0
+	}
+	for _, key := range []string{"duration", "seconds"} {
+		value, ok := metadata[key]
+		if !ok {
+			continue
+		}
+		switch typed := value.(type) {
+		case float64:
+			if typed <= 0 {
+				continue
+			}
+			if typed >= float64(relaycommon.MaxTaskDurationSeconds) {
+				return relaycommon.MaxTaskDurationSeconds
+			}
+			return int(typed)
+		case int:
+			if typed > 0 {
+				return min(typed, relaycommon.MaxTaskDurationSeconds)
+			}
+		case int64:
+			if typed > 0 {
+				if typed >= int64(relaycommon.MaxTaskDurationSeconds) {
+					return relaycommon.MaxTaskDurationSeconds
+				}
+				return int(typed)
+			}
+		case string:
+			parsed, err := strconv.Atoi(strings.TrimSpace(typed))
+			if err == nil && parsed > 0 {
+				return min(parsed, relaycommon.MaxTaskDurationSeconds)
+			}
+		}
+	}
+	return 0
 }
 
 // hasVideoInMetadata 直接检查 metadata 的 content 数组是否包含 video_url 条目，
@@ -332,8 +397,11 @@ func (a *TaskAdaptor) convertToRequestPayload(req *relaycommon.TaskSubmitReq) (*
 		return nil, errors.Wrap(err, "unmarshal metadata failed")
 	}
 
-	if sec, _ := strconv.Atoi(req.Seconds); sec > 0 {
-		r.Duration = lo.ToPtr(dto.IntValue(sec))
+	if seconds := resolveDurationSeconds(req); seconds > 0 {
+		r.Duration = lo.ToPtr(dto.IntValue(seconds))
+	}
+	if strings.TrimSpace(r.Resolution) == "" {
+		r.Resolution = resolveRequestResolution(metadata)
 	}
 
 	r.Content = lo.Reject(r.Content, func(c ContentItem, _ int) bool { return c.Type == "text" })
@@ -370,10 +438,10 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 		// 解析 usage 信息用于按倍率计费
 		taskResult.CompletionTokens = resTask.Usage.CompletionTokens
 		taskResult.TotalTokens = resTask.Usage.TotalTokens
-	case "failed":
+	case "failed", "cancelled", "expired":
 		taskResult.Status = model.TaskStatusFailure
 		taskResult.Progress = "100%"
-		taskResult.Reason = resTask.Error.Message
+		taskResult.Reason = failureReason(resTask)
 	default:
 		// Unknown status, treat as processing
 		taskResult.Status = model.TaskStatusInProgress
@@ -381,6 +449,21 @@ func (a *TaskAdaptor) ParseTaskResult(respBody []byte) (*relaycommon.TaskInfo, e
 	}
 
 	return &taskResult, nil
+}
+
+// failureReason 组装失败原因，上游 error 为空时保留状态名便于排查。
+func failureReason(resTask responseTask) string {
+	if message := strings.TrimSpace(resTask.Error.Message); message != "" {
+		return message
+	}
+	if resTask.Status == "cancelled" {
+		return "task cancelled"
+	}
+	return resTask.Status
+}
+
+func isFailureStatus(status string) bool {
+	return status == "failed" || status == "cancelled" || status == "expired"
 }
 
 func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, error) {
@@ -399,9 +482,9 @@ func (a *TaskAdaptor) ConvertToOpenAIVideo(originTask *model.Task) ([]byte, erro
 	openAIVideo.CompletedAt = originTask.UpdatedAt
 	openAIVideo.Model = originTask.Properties.OriginModelName
 
-	if dResp.Status == "failed" {
+	if isFailureStatus(dResp.Status) {
 		openAIVideo.Error = &dto.OpenAIVideoError{
-			Message: dResp.Error.Message,
+			Message: failureReason(dResp),
 			Code:    dResp.Error.Code,
 		}
 	}
