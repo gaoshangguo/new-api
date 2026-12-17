@@ -32,6 +32,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 
@@ -223,6 +224,10 @@ export function EditProjectDialog(props: {
   const [channelLimits, setChannelLimits] = useState(
     props.project.channel_limits || EMPTY_LIMITS
   )
+  // status is sent explicitly so the dialog can disable a project. Omitting it
+  // would keep the stored value, which is the wrong default once the operator
+  // deliberately toggles the switch.
+  const [enabled, setEnabled] = useState(props.project.status === 1)
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -235,6 +240,7 @@ export function EditProjectDialog(props: {
     setLowBalance(fromQuota(props.project.low_balance_quota))
     setModelLimits(props.project.model_limits || EMPTY_LIMITS)
     setChannelLimits(props.project.channel_limits || EMPTY_LIMITS)
+    setEnabled(props.project.status === 1)
     setReason('')
   }, [props.open, props.project])
 
@@ -255,6 +261,7 @@ export function EditProjectDialog(props: {
         low_balance_quota: toQuota(lowBalance),
         model_limits: modelLimits.trim() || EMPTY_LIMITS,
         channel_limits: channelLimits.trim() || EMPTY_LIMITS,
+        status: enabled ? 1 : 0,
         reason: reason.trim(),
       })
       toast.success(t('Project updated'))
@@ -307,6 +314,23 @@ export function EditProjectDialog(props: {
           value={channelLimits}
           onChange={setChannelLimits}
         />
+        <div className='flex items-start justify-between gap-3 rounded-lg border p-3'>
+          <div className='flex flex-col gap-0.5'>
+            <Label htmlFor={`project-enabled-${props.project.id}`}>
+              {t('Project enabled')}
+            </Label>
+            <p className='text-muted-foreground text-xs'>
+              {t(
+                'A disabled project rejects every request from its keys until it is enabled again.'
+              )}
+            </p>
+          </div>
+          <Switch
+            id={`project-enabled-${props.project.id}`}
+            checked={enabled}
+            onCheckedChange={setEnabled}
+          />
+        </div>
         <div className='flex flex-col gap-1'>
           <Label>{t('Reason')} *</Label>
           <Textarea

@@ -591,6 +591,10 @@ func CreateBusinessProject(project *BusinessProject, actor BusinessActor) error 
 // omits the field decodes to the same zero. Passing nil preserves the stored
 // status; passing a non-nil value changes it explicitly. Without this split every
 // partial update would silently disable a running project.
+//
+// company_id and owner_user_id follow the same rule: an update body that omits
+// them decodes to 0, which must be read as "keep the stored value" rather than as
+// an attempt to move the project to another company or owner.
 func UpdateBusinessProject(project *BusinessProject, status *int, reason string, actor BusinessActor) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
@@ -601,9 +605,17 @@ func UpdateBusinessProject(project *BusinessProject, status *int, reason string,
 		if err := lockForUpdate(tx).First(&previous, project.Id).Error; err != nil {
 			return err
 		}
-		if previous.CompanyId != project.CompanyId || previous.OwnerUserId != project.OwnerUserId {
-			return errors.New("project company and owner cannot be changed")
+		// Only reject an explicit attempt to move the project. An omitted field is
+		// indistinguishable from zero after decoding, so a zero value keeps the
+		// stored binding instead of failing the whole update.
+		if project.CompanyId != 0 && project.CompanyId != previous.CompanyId {
+			return errors.New("project company cannot be changed")
 		}
+		if project.OwnerUserId != 0 && project.OwnerUserId != previous.OwnerUserId {
+			return errors.New("project owner cannot be changed")
+		}
+		project.CompanyId = previous.CompanyId
+		project.OwnerUserId = previous.OwnerUserId
 		nextStatus := previous.Status
 		if status != nil {
 			nextStatus = *status

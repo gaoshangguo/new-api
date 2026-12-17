@@ -107,6 +107,68 @@ func TestDeleteBusinessCompanyRequiresEmptyProjects(t *testing.T) {
 	assert.Equal(t, customer.Id, owner.Id)
 }
 
+// A partial update from the console omits company_id and owner_user_id, which
+// decode to zero. That must be read as "keep the stored binding", otherwise every
+// edit of a project fails with "project company and owner cannot be changed".
+func TestUpdateBusinessProjectAcceptsOmittedCompanyAndOwner(t *testing.T) {
+	entryActor, _, _, company, project := setupBusinessFixture(t, common.MaxQuota)
+
+	// Exactly what the console editor sends: name, budget, threshold, limits, reason.
+	partial := BusinessProject{
+		Id:              project.Id,
+		Name:            "renamed via console",
+		BudgetQuota:     200,
+		LowBalanceQuota: 10,
+		ModelLimits:     "[]",
+		ChannelLimits:   "[]",
+	}
+	require.NoError(t, UpdateBusinessProject(&partial, nil, "console edit", entryActor))
+
+	var reloaded BusinessProject
+	require.NoError(t, DB.First(&reloaded, project.Id).Error)
+	assert.Equal(t, "renamed via console", reloaded.Name)
+	assert.Equal(t, 200, reloaded.BudgetQuota)
+	// The stored binding must survive untouched.
+	assert.Equal(t, company.Id, reloaded.CompanyId)
+	assert.Equal(t, project.OwnerUserId, reloaded.OwnerUserId)
+}
+
+// An explicit attempt to move a project to another company or owner must still be
+// refused, so the relaxation above does not weaken the invariant.
+func TestUpdateBusinessProjectRejectsRealCompanyOrOwnerMove(t *testing.T) {
+	entryActor, _, _, company, project := setupBusinessFixture(t, common.MaxQuota)
+
+	movedCompany := BusinessProject{
+		Id:            project.Id,
+		CompanyId:     company.Id + 999,
+		OwnerUserId:   project.OwnerUserId,
+		Name:          "move company",
+		ModelLimits:   "[]",
+		ChannelLimits: "[]",
+	}
+	err := UpdateBusinessProject(&movedCompany, nil, "attempt move", entryActor)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "company cannot be changed")
+
+	movedOwner := BusinessProject{
+		Id:            project.Id,
+		CompanyId:     company.Id,
+		OwnerUserId:   project.OwnerUserId + 999,
+		Name:          "move owner",
+		ModelLimits:   "[]",
+		ChannelLimits: "[]",
+	}
+	err = UpdateBusinessProject(&movedOwner, nil, "attempt owner move", entryActor)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "owner cannot be changed")
+
+	// The project stays intact after both refusals.
+	var reloaded BusinessProject
+	require.NoError(t, DB.First(&reloaded, project.Id).Error)
+	assert.Equal(t, company.Id, reloaded.CompanyId)
+	assert.Equal(t, project.OwnerUserId, reloaded.OwnerUserId)
+}
+
 func TestUpdateBusinessProjectKeepsStatusWhenOmitted(t *testing.T) {
 	entryActor, _, _, _, project := setupBusinessFixture(t, common.MaxQuota)
 	require.Equal(t, BusinessProjectStatusEnabled, project.Status)
