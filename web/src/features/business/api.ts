@@ -155,6 +155,16 @@ export type CreateBusinessCompanyPayload = {
   member_user_ids?: number[]
 }
 
+// Owner cannot be changed by a profile update, so the update payload omits it.
+export type UpdateBusinessCompanyPayload = {
+  name: string
+  credit_code?: string
+  contact_name?: string
+  contact_email?: string
+  contact_phone?: string
+  invoice_remark?: string
+}
+
 export async function searchCompanyUserCandidates(
   keyword: string
 ): Promise<CompanyUserCandidate[]> {
@@ -180,6 +190,17 @@ export async function getCompanyMembers(
 ): Promise<CompanyMember[]> {
   const response = await api.get<ApiResponse<CompanyMember[]>>(
     `/api/business/companies/${companyId}/members`
+  )
+  return responseData(response.data)
+}
+
+export async function updateBusinessCompany(
+  companyId: number,
+  payload: UpdateBusinessCompanyPayload
+): Promise<BusinessCompany> {
+  const response = await api.put<ApiResponse<BusinessCompany>>(
+    `/api/business/companies/${companyId}`,
+    payload
   )
   return responseData(response.data)
 }

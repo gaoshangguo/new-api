@@ -16,7 +16,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -31,8 +31,10 @@ import { Textarea } from '@/components/ui/textarea'
 import {
   createBusinessCompany,
   getCompanyMembers,
+  updateBusinessCompany,
   updateCompanyMembers,
 } from '../api'
+import type { BusinessCompany } from '../types'
 import { CompanyUserPicker } from './company-user-picker'
 
 type CompanyForm = {
@@ -207,6 +209,157 @@ export function CreateCompanyDialog(props: {
   )
 }
 
+// Edits the commercial profile of an existing enterprise. The owner account is
+// intentionally not editable: ownership decides whose wallet pays, and the model
+// layer rejects ownership changes through a profile update.
+export function EditCompanyDialog(props: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  company: BusinessCompany
+  onSaved: () => void
+}) {
+  const { t } = useTranslation()
+  const [form, setForm] = useState({
+    name: props.company.name,
+    credit_code: props.company.credit_code ?? '',
+    contact_name: props.company.contact_name ?? '',
+    contact_email: props.company.contact_email ?? '',
+    contact_phone: props.company.contact_phone ?? '',
+    invoice_remark: props.company.invoice_remark ?? '',
+  })
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    if (!props.open) return
+    setForm({
+      name: props.company.name,
+      credit_code: props.company.credit_code ?? '',
+      contact_name: props.company.contact_name ?? '',
+      contact_email: props.company.contact_email ?? '',
+      contact_phone: props.company.contact_phone ?? '',
+      invoice_remark: props.company.invoice_remark ?? '',
+    })
+  }, [props.open, props.company])
+
+  const setField = (key: keyof typeof form, value: string) => {
+    setForm((current) => ({ ...current, [key]: value }))
+  }
+
+  const handleSave = async () => {
+    if (!form.name.trim()) {
+      toast.error(t('Company name is required'))
+      return
+    }
+    setSaving(true)
+    try {
+      await updateBusinessCompany(props.company.id, {
+        name: form.name.trim(),
+        credit_code: form.credit_code.trim(),
+        contact_name: form.contact_name.trim(),
+        contact_email: form.contact_email.trim(),
+        contact_phone: form.contact_phone.trim(),
+        invoice_remark: form.invoice_remark.trim(),
+      })
+      toast.success(t('Enterprise profile updated'))
+      props.onSaved()
+      props.onOpenChange(false)
+    } catch (error) {
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : t('Save failed')
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      title={t('Edit enterprise customer')}
+      description={t(
+        'Billing details appear on statements. The wallet owner cannot be changed.'
+      )}
+      footer={
+        <div className='flex justify-end gap-2'>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={() => props.onOpenChange(false)}
+          >
+            {t('Cancel')}
+          </Button>
+          <Button type='button' onClick={handleSave} disabled={saving}>
+            {saving ? t('Saving...') : t('Save')}
+          </Button>
+        </div>
+      }
+    >
+      <div className='flex flex-col gap-4'>
+        <div className='flex flex-col gap-1'>
+          <Label>{t('Company name')} *</Label>
+          <Input
+            value={form.name}
+            onChange={(event) => setField('name', event.currentTarget.value)}
+            placeholder={t('Legal entity name')}
+          />
+        </div>
+        <div className='grid grid-cols-1 gap-3 sm:grid-cols-2'>
+          <div className='flex flex-col gap-1'>
+            <Label>{t('Unified social credit code')}</Label>
+            <Input
+              value={form.credit_code}
+              onChange={(event) =>
+                setField('credit_code', event.currentTarget.value)
+              }
+            />
+          </div>
+          <div className='flex flex-col gap-1'>
+            <Label>{t('Contact name')}</Label>
+            <Input
+              value={form.contact_name}
+              onChange={(event) =>
+                setField('contact_name', event.currentTarget.value)
+              }
+            />
+          </div>
+          <div className='flex flex-col gap-1'>
+            <Label>{t('Contact email')}</Label>
+            <Input
+              type='email'
+              value={form.contact_email}
+              onChange={(event) =>
+                setField('contact_email', event.currentTarget.value)
+              }
+            />
+          </div>
+          <div className='flex flex-col gap-1'>
+            <Label>{t('Contact phone')}</Label>
+            <Input
+              value={form.contact_phone}
+              onChange={(event) =>
+                setField('contact_phone', event.currentTarget.value)
+              }
+            />
+          </div>
+        </div>
+        <div className='flex flex-col gap-1'>
+          <Label>{t('Invoice remark')}</Label>
+          <Textarea
+            value={form.invoice_remark}
+            onChange={(event) =>
+              setField('invoice_remark', event.currentTarget.value)
+            }
+            rows={2}
+          />
+        </div>
+      </div>
+    </Dialog>
+  )
+}
+
 export function CompanyMembersDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -216,6 +369,7 @@ export function CompanyMembersDialog(props: {
   onSaved: () => void
 }) {
   const { t } = useTranslation()
+  const queryClient = useQueryClient()
   const [memberUserIds, setMemberUserIds] = useState<number[]>([])
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
@@ -257,6 +411,14 @@ export function CompanyMembersDialog(props: {
         reason: reason.trim(),
       })
       toast.success(t('Enterprise members updated'))
+      // The roster query must be refetched explicitly: the parent callback only
+      // refreshes the company list, so the dialog would reopen with stale members.
+      void queryClient.invalidateQueries({
+        queryKey: ['business', 'company-members', props.companyId],
+      })
+      void queryClient.invalidateQueries({
+        queryKey: ['business', 'user-candidates'],
+      })
       props.onSaved()
       props.onOpenChange(false)
     } catch (error) {

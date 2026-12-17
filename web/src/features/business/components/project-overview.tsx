@@ -17,6 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -46,15 +47,19 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatQuota } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import type { BusinessCompany, BusinessProject } from '../types'
 
 import {
   getBusinessCompanies,
+  getBusinessProjectSummary,
   getCompanyProjects,
 } from '../api'
+import { parseChannelLimits, parseModelLimits } from '../lib/project-limits'
 import {
   CompanyMembersDialog,
   CreateCompanyDialog,
+  EditCompanyDialog,
 } from './company-management-dialogs'
 import {
   BindTokenDialog,
@@ -89,6 +94,9 @@ export function ProjectOverview() {
 
   const [createOpen, setCreateOpen] = useState(false)
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false)
+  const [editingCompany, setEditingCompany] = useState<BusinessCompany | null>(
+    null
+  )
   const [membersCompany, setMembersCompany] = useState<BusinessCompany | null>(
     null
   )
@@ -99,9 +107,18 @@ export function ProjectOverview() {
     queryClient.invalidateQueries({ queryKey: ['business', 'companies'] })
     queryClient.invalidateQueries({ queryKey: ['business', 'user-candidates'] })
   }
+  // Must match the query key below exactly: TanStack Query invalidates by key
+  // prefix, so a differently shaped key silently leaves the list stale.
   const invalidateProjects = () => {
     queryClient.invalidateQueries({
-      queryKey: ['business', 'projects', selectedCompanyId],
+      queryKey: ['business', 'companies', selectedCompanyId, 'projects'],
+    })
+    queryClient.invalidateQueries({
+      queryKey: ['business', 'project-summary'],
+    })
+    queryClient.invalidateQueries({ queryKey: ['business', 'project-tokens'] })
+    queryClient.invalidateQueries({
+      queryKey: ['business', 'project-token-candidates'],
     })
   }
 
@@ -218,6 +235,13 @@ export function ProjectOverview() {
               {t('Members')}
             </Button>
           ) : null}
+          <button
+            type='button'
+            className='text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline'
+            onClick={() => setEditingCompany(selectedCompany ?? null)}
+          >
+            {t('Edit enterprise customer')}
+          </button>
           {selectedCompanyId !== null && (
             <Button
               type='button'
@@ -258,81 +282,15 @@ export function ProjectOverview() {
         )}
         {!projectsQuery.isLoading && !projectsQuery.isError && projects.length > 0 && (
           <div className='grid gap-3 md:grid-cols-2'>
-            {projects.map((project) => {
-              const controlsConfigured = Boolean(
-                project.model_limits || project.channel_limits
-              )
-
-              return (
-                <div key={project.id} className='rounded-lg border p-3'>
-                  <div className='flex items-start justify-between gap-3'>
-                    <div className='min-w-0'>
-                      <p className='truncate font-medium'>{project.name}</p>
-                      <p className='text-muted-foreground text-xs'>
-                        {t('Project ID')}: {project.id}
-                      </p>
-                    </div>
-                    <div className='flex items-center gap-1'>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        onClick={() => setEditingProject(project)}
-                      >
-                        {t('Edit')}
-                      </Button>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        onClick={() => setBindProject(project)}
-                      >
-                        {t('API keys')}
-                      </Button>
-                      <Button
-                        type='button'
-                        variant='outline'
-                        size='sm'
-                        onClick={() => setReportProject(project)}
-                      >
-                        {t('Report')}
-                      </Button>
-                    </div>
-                    <StatusBadge
-                      label={project.status === 1 ? t('Active') : t('Disabled')}
-                      variant={project.status === 1 ? 'success' : 'neutral'}
-                      copyable={false}
-                    />
-                  </div>
-                  <dl className='mt-4 grid grid-cols-2 gap-3 text-sm'>
-                    <div>
-                      <dt className='text-muted-foreground'>
-                        {t('Project budget')}
-                      </dt>
-                      <dd className='mt-1 font-medium'>
-                        {formatQuota(project.budget_quota)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className='text-muted-foreground'>
-                        {t('Low balance threshold')}
-                      </dt>
-                      <dd className='mt-1 font-medium'>
-                        {formatQuota(project.low_balance_quota)}
-                      </dd>
-                    </div>
-                    <div className='col-span-2'>
-                      <dt className='text-muted-foreground'>
-                        {t('Model and channel controls')}
-                      </dt>
-                      <dd className='mt-1 font-medium'>
-                        {controlsConfigured ? t('Configured') : t('Not configured')}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              )
-            })}
+            {projects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                onEdit={() => setEditingProject(project)}
+                onManageKeys={() => setBindProject(project)}
+                onReport={() => setReportProject(project)}
+              />
+            ))}
           </div>
         )}
       </CardContent>
@@ -351,6 +309,16 @@ export function ProjectOverview() {
         onOpenChange={setCreateCompanyOpen}
         onSaved={invalidateCompanies}
       />
+      {editingCompany ? (
+        <EditCompanyDialog
+          open={editingCompany !== null}
+          onOpenChange={(open) => {
+            if (!open) setEditingCompany(null)
+          }}
+          company={editingCompany}
+          onSaved={invalidateCompanies}
+        />
+      ) : null}
       {membersCompany ? (
         <CompanyMembersDialog
           open={membersCompany !== null}
@@ -403,5 +371,135 @@ function ProjectOverviewSkeleton() {
         <Skeleton className='h-36 w-full' />
       </CardContent>
     </Card>
+  )
+}
+
+// A project card surfaces the numbers an operator actually asks about first —
+// remaining budget, spend so far, and how many keys are attached — instead of
+// forcing a trip through the report dialog. The summary is loaded lazily per
+// card so a long project list does not fan out into N requests up front.
+function ProjectCard(props: {
+  project: BusinessProject
+  onEdit: () => void
+  onManageKeys: () => void
+  onReport: () => void
+}) {
+  const { t } = useTranslation()
+  const { project } = props
+  const summaryQuery = useQuery({
+    queryKey: ['business', 'project-summary', project.id],
+    queryFn: () => getBusinessProjectSummary(project.id),
+    staleTime: 60 * 1000,
+  })
+  const summary = summaryQuery.data
+  const capped = project.budget_quota > 0
+  const consumed = summary?.consumed_quota ?? 0
+  // Project budget is a cash cap; the backend compares it against paid quota,
+  // so the remaining figure must use the same measure.
+  const remaining = capped ? project.budget_quota - consumed : null
+  const modelLimitCount = parseModelLimits(project.model_limits).length
+  const channelLimitCount = parseChannelLimits(project.channel_limits).length
+
+  return (
+    <div className='rounded-lg border p-3'>
+      <div className='flex items-start justify-between gap-3'>
+        <div className='min-w-0'>
+          <p className='truncate font-medium'>{project.name}</p>
+          <p className='text-muted-foreground text-xs'>
+            {t('Project ID')}: {project.id}
+          </p>
+        </div>
+        <StatusBadge
+          label={project.status === 1 ? t('Active') : t('Disabled')}
+          variant={project.status === 1 ? 'success' : 'neutral'}
+          copyable={false}
+        />
+      </div>
+
+      <dl className='mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm'>
+        <div>
+          <dt className='text-muted-foreground text-xs'>
+            {t('Project budget')}
+          </dt>
+          <dd className='mt-0.5 font-medium'>
+            {capped ? formatQuota(project.budget_quota) : t('No cap')}
+          </dd>
+        </div>
+        <div>
+          <dt className='text-muted-foreground text-xs'>{t('Consumed')}</dt>
+          <dd className='mt-0.5 font-medium'>
+            {summaryQuery.isLoading ? '—' : formatQuota(consumed)}
+          </dd>
+        </div>
+        <div>
+          <dt className='text-muted-foreground text-xs'>
+            {capped ? t('Remaining budget') : t('Low balance threshold')}
+          </dt>
+          <dd
+            className={cn(
+              'mt-0.5 font-medium',
+              remaining !== null && remaining <= project.low_balance_quota
+                ? 'text-destructive'
+                : undefined
+            )}
+          >
+            {capped
+              ? formatQuota(Math.max(remaining ?? 0, 0))
+              : formatQuota(project.low_balance_quota)}
+          </dd>
+        </div>
+        <div>
+          <dt className='text-muted-foreground text-xs'>{t('API keys')}</dt>
+          <dd className='mt-0.5 font-medium'>
+            {summary ? String(summary.token_count) : '—'}
+          </dd>
+        </div>
+      </dl>
+
+      <div className='text-muted-foreground mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs'>
+        <span>
+          {modelLimitCount > 0
+            ? t('{{count}} models allowed', { count: modelLimitCount })
+            : t('All models allowed')}
+        </span>
+        <span>
+          {channelLimitCount > 0
+            ? t('{{count}} channels allowed', { count: channelLimitCount })
+            : t('All channels allowed')}
+        </span>
+      </div>
+
+      <div className='mt-3 flex flex-wrap items-center gap-1'>
+        <Button type='button' variant='outline' size='sm' onClick={props.onEdit}>
+          {t('Edit')}
+        </Button>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          onClick={props.onManageKeys}
+        >
+          {t('API keys')}
+        </Button>
+        <Button
+          type='button'
+          variant='outline'
+          size='sm'
+          onClick={props.onReport}
+        >
+          {t('Report')}
+        </Button>
+        <Button
+          variant='ghost'
+          size='sm'
+          render={
+            <a href={`/usage-logs/common?project_id=${project.id}`} />
+          }
+        >
+          {t('Usage logs')}
+          <ArrowRight className='size-3.5' />
+        </Button>
+      </div>
+    </div>
   )
 }

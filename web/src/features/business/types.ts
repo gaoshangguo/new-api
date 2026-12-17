@@ -58,6 +58,9 @@ export type BusinessCompany = {
   name: string
   credit_code: string
   contact_name: string
+  contact_email?: string
+  contact_phone?: string
+  invoice_remark?: string
   owner_user_id: number
 }
 

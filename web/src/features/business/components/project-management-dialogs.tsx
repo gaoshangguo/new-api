@@ -15,7 +15,7 @@ You should have received a copy of the GNU Affero General Public License
 along with this program. If not, see <https://www.gnu.org/licenses/>.
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 
 import {
   assignBusinessProjectToken,
@@ -46,8 +47,65 @@ import {
   type BusinessProjectMutation,
 } from '../api'
 import type { BusinessProject } from '../types'
+import {
+  ProjectChannelLimitsField,
+  ProjectModelLimitsField,
+} from './project-limit-fields'
 
 // P0-06 项目管理的创建/编辑/令牌绑定/报表弹窗。
+
+const EMPTY_LIMITS = '[]'
+
+// Budget is entered in USD because that is the unit the pricing console uses.
+// The API stores quota, so the value is converted through the shared helper to
+// keep the console and the gateway in agreement on QuotaPerUnit.
+function toQuota(value: string): number {
+  return parseQuotaFromDollars(Number(value) || 0)
+}
+
+function fromQuota(quota: number): string {
+  return String(quotaUnitsToDollars(quota))
+}
+
+function ProjectBudgetFields(props: {
+  budget: string
+  lowBalance: string
+  onBudgetChange: (value: string) => void
+  onLowBalanceChange: (value: string) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <div className='flex flex-col gap-3'>
+      <div className='grid grid-cols-2 gap-3'>
+        <div className='flex flex-col gap-1'>
+          <Label>{t('Project budget (USD)')}</Label>
+          <Input
+            type='number'
+            min='0'
+            step='0.01'
+            value={props.budget}
+            onChange={(e) => props.onBudgetChange(e.currentTarget.value)}
+          />
+        </div>
+        <div className='flex flex-col gap-1'>
+          <Label>{t('Low balance threshold (USD)')}</Label>
+          <Input
+            type='number'
+            min='0'
+            step='0.01'
+            value={props.lowBalance}
+            onChange={(e) => props.onLowBalanceChange(e.currentTarget.value)}
+          />
+        </div>
+      </div>
+      <p className='text-muted-foreground text-xs'>
+        {t(
+          'Set 0 for no project cap. A capped project also lets you issue an unlimited-quota key, because the project budget bounds the spend.'
+        )}
+      </p>
+    </div>
+  )
+}
 
 export function CreateProjectDialog(props: {
   open: boolean
@@ -59,9 +117,20 @@ export function CreateProjectDialog(props: {
   const [name, setName] = useState('')
   const [budget, setBudget] = useState('0')
   const [lowBalance, setLowBalance] = useState('0')
-  const [modelLimits, setModelLimits] = useState('[]')
-  const [channelLimits, setChannelLimits] = useState('[]')
+  const [modelLimits, setModelLimits] = useState(EMPTY_LIMITS)
+  const [channelLimits, setChannelLimits] = useState(EMPTY_LIMITS)
   const [saving, setSaving] = useState(false)
+
+  // Reset on every open so a cancelled or failed attempt never leaks a partial
+  // draft into the next project creation.
+  useEffect(() => {
+    if (!props.open) return
+    setName('')
+    setBudget('0')
+    setLowBalance('0')
+    setModelLimits(EMPTY_LIMITS)
+    setChannelLimits(EMPTY_LIMITS)
+  }, [props.open])
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -70,10 +139,10 @@ export function CreateProjectDialog(props: {
     }
     const payload: BusinessProjectMutation = {
       name: name.trim(),
-      budget_quota: Number(budget) || 0,
-      low_balance_quota: Number(lowBalance) || 0,
-      model_limits: modelLimits.trim() || '[]',
-      channel_limits: channelLimits.trim() || '[]',
+      budget_quota: toQuota(budget),
+      low_balance_quota: toQuota(lowBalance),
+      model_limits: modelLimits.trim() || EMPTY_LIMITS,
+      channel_limits: channelLimits.trim() || EMPTY_LIMITS,
     }
     setSaving(true)
     try {
@@ -97,10 +166,16 @@ export function CreateProjectDialog(props: {
       open={props.open}
       onOpenChange={props.onOpenChange}
       title={t('Create project')}
-      description={t('A project groups API keys with a shared budget and model controls.')}
+      description={t(
+        'A project groups API keys with a shared budget and model controls.'
+      )}
       footer={
         <div className='flex justify-end gap-2'>
-          <Button type='button' variant='outline' onClick={() => props.onOpenChange(false)}>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={() => props.onOpenChange(false)}
+          >
             {t('Cancel')}
           </Button>
           <Button type='button' onClick={handleSave} disabled={saving}>
@@ -114,42 +189,17 @@ export function CreateProjectDialog(props: {
           <Label>{t('Project name')} *</Label>
           <Input value={name} onChange={(e) => setName(e.currentTarget.value)} />
         </div>
-        <div className='grid grid-cols-2 gap-3'>
-          <div className='flex flex-col gap-1'>
-            <Label>{t('Project budget')}</Label>
-            <Input
-              type='number'
-              value={budget}
-              onChange={(e) => setBudget(e.currentTarget.value)}
-            />
-          </div>
-          <div className='flex flex-col gap-1'>
-            <Label>{t('Low balance threshold')}</Label>
-            <Input
-              type='number'
-              value={lowBalance}
-              onChange={(e) => setLowBalance(e.currentTarget.value)}
-            />
-          </div>
-        </div>
-        <div className='flex flex-col gap-1'>
-          <Label>{t('Model limits')}</Label>
-          <Textarea
-            value={modelLimits}
-            onChange={(e) => setModelLimits(e.currentTarget.value)}
-            rows={2}
-            className='font-mono text-xs'
-          />
-        </div>
-        <div className='flex flex-col gap-1'>
-          <Label>{t('Channel limits')}</Label>
-          <Textarea
-            value={channelLimits}
-            onChange={(e) => setChannelLimits(e.currentTarget.value)}
-            rows={2}
-            className='font-mono text-xs'
-          />
-        </div>
+        <ProjectBudgetFields
+          budget={budget}
+          lowBalance={lowBalance}
+          onBudgetChange={setBudget}
+          onLowBalanceChange={setLowBalance}
+        />
+        <ProjectModelLimitsField value={modelLimits} onChange={setModelLimits} />
+        <ProjectChannelLimitsField
+          value={channelLimits}
+          onChange={setChannelLimits}
+        />
       </div>
     </Dialog>
   )
@@ -163,12 +213,30 @@ export function EditProjectDialog(props: {
 }) {
   const { t } = useTranslation()
   const [name, setName] = useState(props.project.name)
-  const [budget, setBudget] = useState(String(props.project.budget_quota))
-  const [lowBalance, setLowBalance] = useState(String(props.project.low_balance_quota))
-  const [modelLimits, setModelLimits] = useState(props.project.model_limits || '[]')
-  const [channelLimits, setChannelLimits] = useState(props.project.channel_limits || '[]')
+  const [budget, setBudget] = useState(fromQuota(props.project.budget_quota))
+  const [lowBalance, setLowBalance] = useState(
+    fromQuota(props.project.low_balance_quota)
+  )
+  const [modelLimits, setModelLimits] = useState(
+    props.project.model_limits || EMPTY_LIMITS
+  )
+  const [channelLimits, setChannelLimits] = useState(
+    props.project.channel_limits || EMPTY_LIMITS
+  )
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
+
+  // Re-seed from the stored project each time the dialog opens, so switching
+  // between projects never shows the previous project's values.
+  useEffect(() => {
+    if (!props.open) return
+    setName(props.project.name)
+    setBudget(fromQuota(props.project.budget_quota))
+    setLowBalance(fromQuota(props.project.low_balance_quota))
+    setModelLimits(props.project.model_limits || EMPTY_LIMITS)
+    setChannelLimits(props.project.channel_limits || EMPTY_LIMITS)
+    setReason('')
+  }, [props.open, props.project])
 
   const handleSave = async () => {
     if (!name.trim()) {
@@ -183,10 +251,10 @@ export function EditProjectDialog(props: {
     try {
       await updateBusinessProject(props.project.id, {
         name: name.trim(),
-        budget_quota: Number(budget) || 0,
-        low_balance_quota: Number(lowBalance) || 0,
-        model_limits: modelLimits.trim() || '[]',
-        channel_limits: channelLimits.trim() || '[]',
+        budget_quota: toQuota(budget),
+        low_balance_quota: toQuota(lowBalance),
+        model_limits: modelLimits.trim() || EMPTY_LIMITS,
+        channel_limits: channelLimits.trim() || EMPTY_LIMITS,
         reason: reason.trim(),
       })
       toast.success(t('Project updated'))
@@ -210,7 +278,11 @@ export function EditProjectDialog(props: {
       title={t('Edit project')}
       footer={
         <div className='flex justify-end gap-2'>
-          <Button type='button' variant='outline' onClick={() => props.onOpenChange(false)}>
+          <Button
+            type='button'
+            variant='outline'
+            onClick={() => props.onOpenChange(false)}
+          >
             {t('Cancel')}
           </Button>
           <Button type='button' onClick={handleSave} disabled={saving}>
@@ -224,42 +296,17 @@ export function EditProjectDialog(props: {
           <Label>{t('Project name')} *</Label>
           <Input value={name} onChange={(e) => setName(e.currentTarget.value)} />
         </div>
-        <div className='grid grid-cols-2 gap-3'>
-          <div className='flex flex-col gap-1'>
-            <Label>{t('Project budget')}</Label>
-            <Input
-              type='number'
-              value={budget}
-              onChange={(e) => setBudget(e.currentTarget.value)}
-            />
-          </div>
-          <div className='flex flex-col gap-1'>
-            <Label>{t('Low balance threshold')}</Label>
-            <Input
-              type='number'
-              value={lowBalance}
-              onChange={(e) => setLowBalance(e.currentTarget.value)}
-            />
-          </div>
-        </div>
-        <div className='flex flex-col gap-1'>
-          <Label>{t('Model limits')}</Label>
-          <Textarea
-            value={modelLimits}
-            onChange={(e) => setModelLimits(e.currentTarget.value)}
-            rows={2}
-            className='font-mono text-xs'
-          />
-        </div>
-        <div className='flex flex-col gap-1'>
-          <Label>{t('Channel limits')}</Label>
-          <Textarea
-            value={channelLimits}
-            onChange={(e) => setChannelLimits(e.currentTarget.value)}
-            rows={2}
-            className='font-mono text-xs'
-          />
-        </div>
+        <ProjectBudgetFields
+          budget={budget}
+          lowBalance={lowBalance}
+          onBudgetChange={setBudget}
+          onLowBalanceChange={setLowBalance}
+        />
+        <ProjectModelLimitsField value={modelLimits} onChange={setModelLimits} />
+        <ProjectChannelLimitsField
+          value={channelLimits}
+          onChange={setChannelLimits}
+        />
         <div className='flex flex-col gap-1'>
           <Label>{t('Reason')} *</Label>
           <Textarea
@@ -273,6 +320,7 @@ export function EditProjectDialog(props: {
     </Dialog>
   )
 }
+
 export function BindTokenDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -473,7 +521,7 @@ export function BindTokenDialog(props: {
                 type='number'
                 value={newQuota}
                 onChange={(e) => setNewQuota(e.currentTarget.value)}
-                placeholder={budgetCapped ? t('0') : t('Required')}
+                placeholder={budgetCapped ? t('0 = unlimited') : t('Required')}
               />
               <p className='text-muted-foreground text-xs'>
                 {budgetCapped
@@ -593,7 +641,7 @@ export function ProjectReportDialog(props: {
 }) {
   const { t } = useTranslation()
   const { data } = useQuery({
-    queryKey: ['project-summary', props.projectId],
+    queryKey: ['business', 'project-summary', props.projectId],
     queryFn: () => getBusinessProjectSummary(props.projectId),
     enabled: props.open && props.projectId > 0,
   })
