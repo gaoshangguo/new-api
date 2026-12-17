@@ -89,14 +89,3 @@ export function formatChannelLimits(values: number[]): string {
   ]
   return JSON.stringify({ channels: cleaned })
 }
-
-// An empty allow-list must serialize to a blank configuration: the backend reads
-// an empty wrapper as "nothing is allowed", while a blank value means "no
-// restriction". Writing the wrapper form here would silently lock the project.
-export function serializeModelLimits(values: string[]): string {
-  return values.length === 0 ? '[]' : formatModelLimits(values)
-}
-
-export function serializeChannelLimits(values: number[]): string {
-  return values.length === 0 ? '[]' : formatChannelLimits(values)
-}

@@ -40,16 +40,18 @@ const (
 // of trusting a possibly stale token cache: assigning a token to a project or
 // disabling a project therefore takes effect immediately.
 //
-// Empty ModelLimits / ChannelLimits mean unrestricted. A non-empty config is
-// an allow-list and only accepts these portable JSON forms:
+// Empty ModelLimits / ChannelLimits mean unrestricted. A config that parses to
+// zero entries is treated exactly like an empty string, because the console
+// writes "[]" for "nothing selected" and that must not lock the project:
 //
+//   - "" / "[]" / {"models":[]} / {"channels":[]} -> unrestricted
 //   - models: ["model-a"] or {"model-a": true}
 //   - channels: [1, 2] or {"1": true, "2": true}
 //   - wrappers {"models": [...]} / {"allowed_models": [...]} and
 //     {"channels": [...]} / {"allowed_channels": [...]}
 //
-// Empty arrays/maps are an explicit deny-all allow-list. Unknown structures
-// fail closed with ErrBusinessProjectLimitConfiguration.
+// A non-empty allow-list means only those entries are usable. Unknown
+// structures fail closed with ErrBusinessProjectLimitConfiguration.
 type BusinessProjectRuntimePolicy struct {
 	ProjectId   int
 	CompanyId   int
@@ -200,6 +202,18 @@ func loadBusinessProjectRuntimePolicyForToken(db *gorm.DB, tokenID int, userID i
 	allowedChannels, channelConfigured, err := parseBusinessProjectChannelLimits(project.ChannelLimits)
 	if err != nil {
 		return nil, err
+	}
+	// A configuration that names no entries is what the console stores when the
+	// operator selects nothing, so it must behave like an empty string: no
+	// restriction. Reading it as deny-all would make every default project
+	// reject every request.
+	if len(allowedModels) == 0 {
+		modelConfigured = false
+		allowedModels = nil
+	}
+	if len(allowedChannels) == 0 {
+		channelConfigured = false
+		allowedChannels = nil
 	}
 	return &BusinessProjectRuntimePolicy{
 		ProjectId:               project.Id,

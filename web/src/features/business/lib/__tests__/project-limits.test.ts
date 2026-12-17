@@ -5,8 +5,6 @@ import {
   formatModelLimits,
   parseChannelLimits,
   parseModelLimits,
-  serializeChannelLimits,
-  serializeModelLimits,
 } from '../project-limits'
 
 describe('project limits configuration', () => {
@@ -33,21 +31,24 @@ describe('project limits configuration', () => {
     expect(formatChannelLimits([7])).toBe('{"channels":[7]}')
   })
 
-  it('serializes an empty selection as no restriction', () => {
-    // An empty wrapper would mean "nothing allowed" at runtime, which would lock
-    // every key in the project. Empty must therefore stay a blank configuration.
-    expect(serializeModelLimits([])).toBe('[]')
-    expect(serializeChannelLimits([])).toBe('[]')
-    expect(serializeModelLimits(['gpt-4o'])).toBe('{"models":["gpt-4o"]}')
-    expect(serializeChannelLimits([7])).toBe('{"channels":[7]}')
+  it('treats every empty shape as no restriction', () => {
+    // The console writes an empty list when the operator selects nothing, and
+    // the backend reads any config with zero entries as "no restriction". An
+    // empty configuration must therefore never be mistaken for deny-all.
+    for (const raw of ['', '[]', '{"models":[]}']) {
+      expect(parseModelLimits(raw)).toEqual([])
+    }
+    for (const raw of ['', '[]', '{"channels":[]}']) {
+      expect(parseChannelLimits(raw)).toEqual([])
+    }
+    expect(parseModelLimits(formatModelLimits([]))).toEqual([])
+    expect(parseChannelLimits(formatChannelLimits([]))).toEqual([])
   })
 
-  it('round-trips through parse and serialize', () => {
+  it('round-trips through parse and format', () => {
     const models = ['gpt-4o', 'gpt-4o-mini']
-    expect(parseModelLimits(serializeModelLimits(models))).toEqual(models)
+    expect(parseModelLimits(formatModelLimits(models))).toEqual(models)
     const channels = [3, 5]
-    expect(parseChannelLimits(serializeChannelLimits(channels))).toEqual(
-      channels
-    )
+    expect(parseChannelLimits(formatChannelLimits(channels))).toEqual(channels)
   })
 })

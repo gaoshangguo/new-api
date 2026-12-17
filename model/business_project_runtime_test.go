@@ -62,6 +62,55 @@ func TestBusinessProjectRuntimePolicyFailsClosedAndUsesFreshBinding(t *testing.T
 	assert.True(t, errors.Is(err, ErrBusinessProjectDisabled))
 }
 
+func TestBusinessProjectEmptyLimitsMeanUnrestricted(t *testing.T) {
+	entryActor, _, customer, _, project := setupBusinessFixture(t, common.MaxQuota)
+	token := createBusinessProjectRuntimeToken(t, project, customer, entryActor)
+
+	// "Leave empty to allow everything" is the documented console behaviour, and
+	// the console writes "[]" when the operator selects nothing. Every empty form
+	// must therefore resolve to "no restriction"; reading it as deny-all would
+	// make a freshly created project reject every request from its own keys.
+	cases := []struct{ modelLimits, channelLimits string }{
+		{"", ""},
+		{"[]", "[]"},
+		{`{"models":[]}`, `{"channels":[]}`},
+	}
+	for _, cfg := range cases {
+		require.NoError(t, DB.Model(&BusinessProject{}).Where("id = ?", project.Id).Updates(map[string]any{
+			"model_limits":   cfg.modelLimits,
+			"channel_limits": cfg.channelLimits,
+			"status":         BusinessProjectStatusEnabled,
+		}).Error)
+		policy, err := LoadBusinessProjectRuntimePolicyForToken(token.Id, customer.Id)
+		require.NoError(t, err, "cfg=%+v", cfg)
+		assert.False(t, policy.HasModelLimits(), "cfg=%+v should be unrestricted", cfg)
+		assert.False(t, policy.HasChannelLimits(), "cfg=%+v should be unrestricted", cfg)
+		assert.True(t, policy.AllowsModel("any-model"), "cfg=%+v", cfg)
+		assert.True(t, policy.AllowsChannel(42), "cfg=%+v", cfg)
+		assert.Nil(t, policy.AllowedChannelIDs(), "cfg=%+v", cfg)
+	}
+}
+
+func TestBusinessProjectNonEmptyLimitsStillRestrict(t *testing.T) {
+	entryActor, _, customer, _, project := setupBusinessFixture(t, common.MaxQuota)
+	token := createBusinessProjectRuntimeToken(t, project, customer, entryActor)
+
+	// The complement of the empty case: a real allow-list must keep restricting,
+	// so the fix above cannot be mistaken for "limits never apply".
+	require.NoError(t, DB.Model(&BusinessProject{}).Where("id = ?", project.Id).Updates(map[string]any{
+		"model_limits":   `{"models":["gpt-4o"]}`,
+		"channel_limits": `{"channels":[7]}`,
+	}).Error)
+	policy, err := LoadBusinessProjectRuntimePolicyForToken(token.Id, customer.Id)
+	require.NoError(t, err)
+	require.True(t, policy.HasModelLimits())
+	require.True(t, policy.HasChannelLimits())
+	assert.True(t, policy.AllowsModel("gpt-4o"))
+	assert.False(t, policy.AllowsModel("gpt-4.1"))
+	assert.True(t, policy.AllowsChannel(7))
+	assert.False(t, policy.AllowsChannel(8))
+}
+
 func TestBusinessProjectBudgetReservationPreventsConcurrentOverspendAndSettles(t *testing.T) {
 	entryActor, _, customer, _, project := setupBusinessFixture(t, common.MaxQuota)
 	token := createBusinessProjectRuntimeToken(t, project, customer, entryActor)
