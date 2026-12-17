@@ -159,6 +159,19 @@ func loadBusinessProjectRuntimePolicyForToken(db *gorm.DB, tokenID int, userID i
 		return nil, nil
 	}
 
+	// A soft-deleted project must stop constraining the key but must not break it:
+	// deleting a project is a commercial action, not a credential revocation. An
+	// unscoped lookup distinguishes "deleted" from "belongs to someone else".
+	var deleted int64
+	if err := db.Unscoped().Model(&BusinessProject{}).
+		Where("id = ? AND deleted_at IS NOT NULL", token.ProjectId).
+		Count(&deleted).Error; err != nil {
+		return nil, err
+	}
+	if deleted > 0 {
+		return nil, nil
+	}
+
 	projectQuery := db.Select(
 		"id", "company_id", "owner_user_id", "budget_quota", "model_limits", "channel_limits", "status",
 		"rate_limit_rpm", "rate_limit_tpm", "max_concurrent_requests",

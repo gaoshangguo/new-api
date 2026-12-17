@@ -21,17 +21,27 @@ func TestDeleteBusinessProjectDetachesKeysAndReleasesHolds(t *testing.T) {
 
 	require.NoError(t, DeleteBusinessProject(project.Id, "customer churned", entryActor))
 
-	// The key must survive: deleting a live credential would cut traffic silently.
+	// The key keeps its project id: that is the only link between historical logs
+	// and the deleted project. Runtime resolution treats the deleted project as
+	// "no constraints" instead.
 	var reloaded Token
 	require.NoError(t, DB.First(&reloaded, token.Id).Error)
-	assert.Zero(t, reloaded.ProjectId, "key detaches instead of being deleted")
+	assert.Equal(t, project.Id, reloaded.ProjectId, "key binding is preserved for history")
 	assert.Equal(t, customer.Id, reloaded.UserId)
 
-	// The project row is removed so it disappears from every listing; keys and
-	// commercial records are what must survive.
+	// Runtime resolution must return no policy so traffic keeps flowing.
+	policy, err := LoadBusinessProjectRuntimePolicyForToken(token.Id, customer.Id)
+	require.NoError(t, err)
+	assert.Nil(t, policy, "a deleted project no longer constrains its keys")
+
+	// Soft delete: the row is kept so consumption/ledger/statement rows that
+	// reference this id stay resolvable, but every listing query stops seeing it.
 	var projectCount int64
 	require.NoError(t, DB.Model(&BusinessProject{}).Where("id = ?", project.Id).Count(&projectCount).Error)
 	assert.Zero(t, projectCount)
+	var softDeleted BusinessProject
+	require.NoError(t, DB.Unscoped().First(&softDeleted, project.Id).Error)
+	assert.True(t, softDeleted.DeletedAt.Valid, "project row is retained with deleted_at set")
 
 	// No budget hold may stay frozen against a retired project.
 	var reservationCount int64
@@ -82,6 +92,11 @@ func TestDeleteBusinessCompanyRequiresEmptyProjects(t *testing.T) {
 	var after int64
 	require.NoError(t, DB.Model(&Company{}).Where("id = ?", company.Id).Count(&after).Error)
 	assert.Zero(t, after)
+
+	// Soft delete keeps the row for statement and ledger resolution.
+	var softDeleted Company
+	require.NoError(t, DB.Unscoped().First(&softDeleted, company.Id).Error)
+	assert.True(t, softDeleted.DeletedAt.Valid, "company row is retained with deleted_at set")
 
 	// Members go with the company; the wallet account itself is untouched.
 	var members int64

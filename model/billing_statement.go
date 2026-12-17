@@ -331,8 +331,10 @@ func CompanyNamesByIds(ids []int) (map[int]string, error) {
 		Name string
 	}
 	rows := make([]row, 0, len(ids))
-	if err := DB.Model(&Company{}).
-		Select("id, name").
+	// Unscoped: statements outlive the company record, so a soft-deleted customer
+	// must still surface its legal name instead of rendering a bare id.
+	if err := DB.Unscoped().Model(&Company{}).
+		Select("id", "name").
 		Where("id IN ?", ids).
 		Find(&rows).Error; err != nil {
 		return names, err

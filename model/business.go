@@ -41,8 +41,10 @@ var (
 // Company binds an enterprise profile to an existing account. Existing personal
 // accounts simply have no company and remain fully compatible.
 type Company struct {
-	Id                    int    `json:"id"`
-	Name                  string `json:"name" gorm:"size:128;uniqueIndex"`
+	Id int `json:"id"`
+	// Name is not unique: a soft-deleted company keeps its row, so a unique index
+	// would block re-creating a customer with the same legal name later.
+	Name                  string `json:"name" gorm:"size:128;index"`
 	CreditCode            string `json:"credit_code" gorm:"size:64;index"`
 	ContactName           string `json:"contact_name" gorm:"size:64"`
 	ContactEmail          string `json:"contact_email" gorm:"size:128"`
@@ -55,6 +57,9 @@ type Company struct {
 	MaxConcurrentRequests int    `json:"max_concurrent_requests"`      // 企业级并发上限（0=不限）
 	CreatedAt             int64  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt             int64  `json:"updated_at" gorm:"autoUpdateTime"`
+	// DeletedAt soft-deletes the company for the same reason as the project: its id
+	// is referenced by statements, ledgers and vouchers that must stay resolvable.
+	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
 }
 
 // BusinessProject defines the commercial and routing boundary for tokens.
@@ -75,6 +80,10 @@ type BusinessProject struct {
 	MaxConcurrentRequests int    `json:"max_concurrent_requests"`      // 项目级并发上限（0=不限）
 	CreatedAt             int64  `json:"created_at" gorm:"autoCreateTime"`
 	UpdatedAt             int64  `json:"updated_at" gorm:"autoUpdateTime"`
+	// DeletedAt soft-deletes the project. Consumption, ledger and statement rows
+	// keep referencing this id, so the record must survive a delete: only listings
+	// and runtime resolution should stop seeing it.
+	DeletedAt gorm.DeletedAt `json:"-" gorm:"index"`
 }
 
 // CustomerAssignment keeps sales ownership history. Only the active row is
@@ -1829,7 +1838,10 @@ func ListMaskedBusinessCompanyLogs(userID, companyID int, startAt, endAt int64, 
 	if userID <= 0 || companyID <= 0 {
 		return nil, 0, errors.New("customer and company are required")
 	}
-	projectIDs := DB.Model(&BusinessProject{}).Select("id").Where("company_id = ? AND owner_user_id = ?", companyID, userID)
+	// Unscoped: a soft-deleted project must still expose its historical logs to the
+	// sales owner, otherwise deleting a project would silently hide the usage that
+	// justifies the customer's invoice.
+	projectIDs := DB.Unscoped().Model(&BusinessProject{}).Select("id").Where("company_id = ? AND owner_user_id = ?", companyID, userID)
 	tokenIDs := make([]int, 0)
 	if err := DB.Unscoped().Model(&Token{}).Where("project_id IN (?)", projectIDs).Pluck("id", &tokenIDs).Error; err != nil {
 		return nil, 0, err

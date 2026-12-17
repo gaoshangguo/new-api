@@ -47,24 +47,21 @@ func DeleteBusinessProject(projectID int, reason string, actor BusinessActor) er
 			return err
 		}
 
-		// Detach keys instead of deleting them. The key is a customer credential;
-		// deleting it would revoke live traffic without warning, and the owner can
-		// always re-scope it to another project.
+		// Keys stay bound to the project id. Detaching them would erase the only
+		// link between historical logs and this project, which defeats the purpose
+		// of a soft delete. Runtime resolution instead treats a deleted project as
+		// "no project constraints" (see loadBusinessProjectRuntimePolicyForToken),
+		// so traffic keeps flowing without the retired budget and model limits.
 		tokens := make([]Token, 0)
-		if err := tx.Unscoped().Select("id", "key", "user_id", "project_id").
+		if err := tx.Unscoped().Select("id", "key").
 			Where("project_id = ?", project.Id).Find(&tokens).Error; err != nil {
 			return err
 		}
 		for _, token := range tokens {
+			// The cached token carries a stale project snapshot; invalidating it makes
+			// the next request re-read the authoritative binding.
 			if cacheErr := invalidateTokenCacheForMutation(token.Key); cacheErr != nil {
 				common.SysLog("failed to invalidate token cache before project delete: " + cacheErr.Error())
-			}
-		}
-		if len(tokens) > 0 {
-			if err := tx.Unscoped().Model(&Token{}).
-				Where("project_id = ?", project.Id).
-				Update("project_id", 0).Error; err != nil {
-				return err
 			}
 		}
 
@@ -76,6 +73,9 @@ func DeleteBusinessProject(projectID int, reason string, actor BusinessActor) er
 		if err := tx.Where("project_id = ?", project.Id).Delete(&BusinessProjectBudgetReservation{}).Error; err != nil {
 			return err
 		}
+		// Soft delete: consumption, ledger and statement rows reference this id and
+		// must stay resolvable, so the row is kept with deleted_at set instead of
+		// being removed.
 		if err := tx.Where("id = ?", project.Id).Delete(&BusinessProject{}).Error; err != nil {
 			return err
 		}
@@ -135,6 +135,9 @@ func DeleteBusinessCompany(companyID int, reason string, actor BusinessActor) er
 		if pendingCredits > 0 {
 			return errors.New("company has balance adjustments awaiting review")
 		}
+		// Members are hard-deleted rather than soft-deleted: the roster carries a
+		// (company_id, user_id) unique index, so a soft-deleted row would block
+		// re-adding the same member later. The audit event keeps the removal fact.
 		if err := tx.Where("company_id = ?", company.Id).Delete(&CompanyMember{}).Error; err != nil {
 			return err
 		}
