@@ -576,13 +576,16 @@ func CreateBusinessProject(project *BusinessProject, actor BusinessActor) error 
 	})
 }
 
-func UpdateBusinessProject(project *BusinessProject, reason string, actor BusinessActor) error {
+// UpdateBusinessProject applies a project profile change.
+//
+// status is a pointer because 0 is a valid value (disabled) and a JSON body that
+// omits the field decodes to the same zero. Passing nil preserves the stored
+// status; passing a non-nil value changes it explicitly. Without this split every
+// partial update would silently disable a running project.
+func UpdateBusinessProject(project *BusinessProject, status *int, reason string, actor BusinessActor) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return errors.New("project update reason is required")
-	}
-	if err := validateBusinessProject(project); err != nil {
-		return err
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		var previous BusinessProject
@@ -591,6 +594,14 @@ func UpdateBusinessProject(project *BusinessProject, reason string, actor Busine
 		}
 		if previous.CompanyId != project.CompanyId || previous.OwnerUserId != project.OwnerUserId {
 			return errors.New("project company and owner cannot be changed")
+		}
+		nextStatus := previous.Status
+		if status != nil {
+			nextStatus = *status
+		}
+		project.Status = nextStatus
+		if err := validateBusinessProject(project); err != nil {
+			return err
 		}
 		if err := tx.Model(&BusinessProject{}).Where("id = ?", project.Id).Updates(map[string]interface{}{
 			"name": project.Name, "budget_quota": project.BudgetQuota, "low_balance_quota": project.LowBalanceQuota,

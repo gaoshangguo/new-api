@@ -447,6 +447,9 @@ func UpdateBusinessProject(c *gin.Context) {
 	var input struct {
 		model.BusinessProject
 		Reason string `json:"reason"`
+		// Status is a pointer so an omitted field keeps the stored value instead of
+		// decoding to 0 (disabled).
+		Status *int `json:"status"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		common.ApiError(c, err)
@@ -454,7 +457,7 @@ func UpdateBusinessProject(c *gin.Context) {
 	}
 	project := input.BusinessProject
 	project.Id = projectID
-	if err := model.UpdateBusinessProject(&project, input.Reason, businessAuditActor(c)); err != nil {
+	if err := model.UpdateBusinessProject(&project, input.Status, input.Reason, businessAuditActor(c)); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -472,6 +475,13 @@ func GetBusinessProjectSummary(c *gin.Context) {
 	endTimestamp, _ := strconv.ParseInt(c.Query("end_timestamp"), 10, 64)
 	summary, err := model.GetBusinessProjectSummary(projectID, startTimestamp, endTimestamp)
 	if err != nil {
+		// A deleted project is a normal race: the console invalidates cached
+		// summaries after a delete. Returning 404 keeps that read quiet instead of
+		// surfacing a "record not found" error toast for an already-removed row.
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusOK, gin.H{"success": true, "message": "", "data": nil})
+			return
+		}
 		common.ApiError(c, err)
 		return
 	}
@@ -554,8 +564,52 @@ func CreateBusinessProjectToken(c *gin.Context) {
 	common.ApiSuccess(c, token)
 }
 
-func UnbindBusinessProjectToken(c *gin.Context) {
+// DeleteBusinessProject retires a project and detaches its keys. Keys are kept so
+// a live credential is never revoked without warning.
+func DeleteBusinessProject(c *gin.Context) {
 	projectID, err := businessPathID(c, "id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := model.DeleteBusinessProject(projectID, input.Reason, businessAuditActor(c)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAudit(c, "project.delete", map[string]interface{}{"project_id": projectID, "reason": input.Reason})
+	common.ApiSuccess(c, gin.H{"project_id": projectID})
+}
+
+// DeleteBusinessCompany retires an enterprise customer once it has no projects.
+func DeleteBusinessCompany(c *gin.Context) {
+	companyID, err := businessPathID(c, "id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if err := model.DeleteBusinessCompany(companyID, input.Reason, businessAuditActor(c)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAudit(c, "company.delete", map[string]interface{}{"company_id": companyID, "reason": input.Reason})
+	common.ApiSuccess(c, gin.H{"company_id": companyID})
+}
+
+func UnbindBusinessProjectToken(c *gin.Context) {	projectID, err := businessPathID(c, "id")
 	if err != nil {
 		common.ApiError(c, err)
 		return

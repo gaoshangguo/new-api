@@ -349,11 +349,13 @@ export type BusinessProjectSummary = {
 
 export async function getBusinessProjectSummary(
   projectId: number
-): Promise<BusinessProjectSummary> {
-  const response = await api.get<ApiResponse<BusinessProjectSummary>>(
+): Promise<BusinessProjectSummary | null> {
+  const response = await api.get<ApiResponse<BusinessProjectSummary | null>>(
     `/api/business/projects/${projectId}/summary`
   )
-  return response.data.data as BusinessProjectSummary
+  // A deleted project returns data: null rather than an error, so callers must
+  // treat "no summary" as a normal state instead of assuming a payload exists.
+  return response.data.data ?? null
 }
 
 export async function getBusinessProjectTokens(projectId: number) {
@@ -401,6 +403,28 @@ export async function unbindBusinessProjectToken(
 ) {
   const response = await api.delete<ApiResponse<unknown>>(
     `/api/business/projects/${projectId}/tokens/${tokenId}`,
+    { data: { reason } }
+  )
+  return response.data
+}
+
+export async function deleteBusinessProject(
+  projectId: number,
+  reason: string
+) {
+  const response = await api.delete<ApiResponse<unknown>>(
+    `/api/business/projects/${projectId}`,
+    { data: { reason } }
+  )
+  return response.data
+}
+
+export async function deleteBusinessCompany(
+  companyId: number,
+  reason: string
+) {
+  const response = await api.delete<ApiResponse<unknown>>(
+    `/api/business/companies/${companyId}`,
     { data: { reason } }
   )
   return response.data

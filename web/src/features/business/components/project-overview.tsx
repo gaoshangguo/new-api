@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -56,6 +56,11 @@ import {
   getCompanyProjects,
 } from '../api'
 import { parseChannelLimits, parseModelLimits } from '../lib/project-limits'
+import { AssignSalesDialog } from './assign-sales-dialog'
+import {
+  ConfirmDeleteDialog,
+  type DeleteTarget,
+} from './business-delete-dialog'
 import {
   CompanyMembersDialog,
   CreateCompanyDialog,
@@ -95,6 +100,10 @@ export function ProjectOverview() {
   const [createOpen, setCreateOpen] = useState(false)
   const [createCompanyOpen, setCreateCompanyOpen] = useState(false)
   const [editingCompany, setEditingCompany] = useState<BusinessCompany | null>(
+    null
+  )
+  const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null)
+  const [assignCompany, setAssignCompany] = useState<BusinessCompany | null>(
     null
   )
   const [membersCompany, setMembersCompany] = useState<BusinessCompany | null>(
@@ -238,9 +247,31 @@ export function ProjectOverview() {
           <button
             type='button'
             className='text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline'
+            onClick={() => setAssignCompany(selectedCompany ?? null)}
+          >
+            {t('Assign sales owner')}
+          </button>
+          <button
+            type='button'
+            className='text-muted-foreground hover:text-foreground text-xs underline-offset-2 hover:underline'
             onClick={() => setEditingCompany(selectedCompany ?? null)}
           >
             {t('Edit enterprise customer')}
+          </button>
+          <button
+            type='button'
+            className='text-destructive hover:text-destructive/80 text-xs underline-offset-2 hover:underline'
+            onClick={() => {
+              if (!selectedCompany) return
+              setDeleteTarget({
+                kind: 'company',
+                id: selectedCompany.id,
+                name: selectedCompany.name,
+                projectCount: projects.length,
+              })
+            }}
+          >
+            {t('Delete enterprise customer')}
           </button>
           {selectedCompanyId !== null && (
             <Button
@@ -289,6 +320,13 @@ export function ProjectOverview() {
                 onEdit={() => setEditingProject(project)}
                 onManageKeys={() => setBindProject(project)}
                 onReport={() => setReportProject(project)}
+                onDelete={() =>
+                  setDeleteTarget({
+                    kind: 'project',
+                    id: project.id,
+                    name: project.name,
+                  })
+                }
               />
             ))}
           </div>
@@ -296,6 +334,33 @@ export function ProjectOverview() {
       </CardContent>
     </Card>
 
+      {assignCompany ? (
+        <AssignSalesDialog
+          open={assignCompany !== null}
+          onOpenChange={(open) => {
+            if (!open) setAssignCompany(null)
+          }}
+          companyId={assignCompany.id}
+          companyName={assignCompany.name}
+          onSaved={() => {
+            queryClient.invalidateQueries({
+              queryKey: ['business', 'customer-assignment-history'],
+            })
+          }}
+        />
+      ) : null}
+      {deleteTarget ? (
+        <ConfirmDeleteDialog
+          target={deleteTarget}
+          onOpenChange={(open) => {
+            if (!open) setDeleteTarget(null)
+          }}
+          onDeleted={() => {
+            invalidateCompanies()
+            invalidateProjects()
+          }}
+        />
+      ) : null}
       {selectedCompanyId ? (
         <CreateProjectDialog
           open={createOpen}
@@ -383,6 +448,7 @@ function ProjectCard(props: {
   onEdit: () => void
   onManageKeys: () => void
   onReport: () => void
+  onDelete: () => void
 }) {
   const { t } = useTranslation()
   const { project } = props
@@ -390,6 +456,9 @@ function ProjectCard(props: {
     queryKey: ['business', 'project-summary', project.id],
     queryFn: () => getBusinessProjectSummary(project.id),
     staleTime: 60 * 1000,
+    // A deleted project legitimately has no summary; retrying would only repeat
+    // the same empty lookup.
+    retry: false,
   })
   const summary = summaryQuery.data
   const capped = project.budget_quota > 0
@@ -498,6 +567,16 @@ function ProjectCard(props: {
         >
           {t('Usage logs')}
           <ArrowRight className='size-3.5' />
+        </Button>
+        <Button
+          type='button'
+          variant='ghost'
+          size='sm'
+          className='text-destructive hover:text-destructive ml-auto'
+          onClick={props.onDelete}
+        >
+          <Trash2 className='size-3.5' />
+          {t('Delete')}
         </Button>
       </div>
     </div>

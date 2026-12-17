@@ -505,8 +505,8 @@ func TestProjectUpdateRequiresAnAuditReason(t *testing.T) {
 	entryActor, _, _, _, project := setupBusinessFixture(t, 0)
 	update := *project
 	update.BudgetQuota = 100
-	require.ErrorContains(t, UpdateBusinessProject(&update, "", entryActor), "reason")
-	require.NoError(t, UpdateBusinessProject(&update, "raise approved project budget", entryActor))
+	require.ErrorContains(t, UpdateBusinessProject(&update, nil, "", entryActor), "reason")
+	require.NoError(t, UpdateBusinessProject(&update, nil, "raise approved project budget", entryActor))
 
 	var audit BusinessAuditEvent
 	require.NoError(t, DB.Where("action = ? AND resource_id = ?", "project.update", project.Id).First(&audit).Error)
@@ -645,7 +645,7 @@ func TestCompanyAndProjectRateLimitsPersistAfterUpdate(t *testing.T) {
 	projectUpdate.RateLimitRPM = 50
 	projectUpdate.RateLimitTPM = 70000
 	projectUpdate.MaxConcurrentRequests = 6
-	require.NoError(t, UpdateBusinessProject(&projectUpdate, "Raise rate limits", entryActor))
+	require.NoError(t, UpdateBusinessProject(&projectUpdate, nil, "Raise rate limits", entryActor))
 
 	var persistedProject BusinessProject
 	require.NoError(t, DB.First(&persistedProject, project.Id).Error)

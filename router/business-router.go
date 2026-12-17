@@ -57,6 +57,7 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			companyRoute.GET("/:id/projects", middleware.RequirePermission(authz.BusinessProjectRead), controller.ListCompanyProjects)
 			companyRoute.GET("/:id/members", middleware.RequirePermission(authz.BusinessCompanyRead), controller.ListCompanyMembers)
 			companyRoute.PUT("/:id/members", middleware.RequirePermission(authz.BusinessCompanyUpdate), controller.UpdateCompanyMembers)
+			companyRoute.DELETE("/:id", middleware.RequirePermission(authz.BusinessCompanyUpdate), controller.DeleteBusinessCompany)
 			companyRoute.POST("/:id/assignments", middleware.RequirePermission(authz.BusinessCustomerAssignmentUpdate), controller.AssignCustomer)
 			companyRoute.POST("/assignments/batch", middleware.RequirePermission(authz.BusinessCustomerAssignmentUpdate), controller.AssignCustomers)
 		}
@@ -66,6 +67,7 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			projectRoute.POST("", middleware.RequirePermission(authz.BusinessProjectCreate), controller.CreateBusinessProject)
 			projectRoute.GET("/:id", middleware.RequirePermission(authz.BusinessProjectRead), controller.GetBusinessProject)
 			projectRoute.PUT("/:id", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.UpdateBusinessProject)
+			projectRoute.DELETE("/:id", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.DeleteBusinessProject)
 			projectRoute.GET("/:id/summary", middleware.RequirePermission(authz.BusinessProjectRead), controller.GetBusinessProjectSummary)
 			projectRoute.GET("/:id/tokens", middleware.RequirePermission(authz.BusinessProjectRead), controller.ListBusinessProjectTokens)
 			projectRoute.POST("/:id/tokens", middleware.RequirePermission(authz.BusinessProjectUpdate), controller.CreateBusinessProjectToken)
