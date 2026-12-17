@@ -5181,6 +5181,7 @@
     "This month": "В этом месяце",
     "This page has not been created yet.": "Эта страница еще не создана.",
     "This plan does not allow balance redemption": "Этот план не разрешает оплату балансом",
+    "This price table cannot be saved because the editor key {{key}} is not mapped.": "Не удалось сохранить таблицу цен: ключ редактора {{key}} не сопоставлен с формой.",
     "This project has no budget cap, so a positive key quota is required.": "У этого проекта нет лимита бюджета, поэтому требуется положительная квота ключа.",
     "This project must be used in compliance with the": "Этот проект должен использоваться в соответствии с",
     "This removes {{count}} failed models from this channel. This action cannot be undone.": "Это удалит {{count}} неуспешных моделей из этого канала. Действие необратимо.",

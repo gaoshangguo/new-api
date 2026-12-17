@@ -5181,6 +5181,7 @@
     "This month": "Ce mois-ci",
     "This page has not been created yet.": "Cette page n'a pas encore été créée.",
     "This plan does not allow balance redemption": "Ce forfait ne permet pas le paiement avec le solde",
+    "This price table cannot be saved because the editor key {{key}} is not mapped.": "Impossible d'enregistrer ce tableau de prix : la clé d'éditeur {{key}} n'est pas mappée.",
     "This project has no budget cap, so a positive key quota is required.": "Ce projet n'a pas de plafond budgétaire, un quota de clé positif est donc requis.",
     "This project must be used in compliance with the": "Ce projet doit être utilisé conformément aux",
     "This removes {{count}} failed models from this channel. This action cannot be undone.": "Cela supprime {{count}} modèles en échec de ce canal. Cette action est irréversible.",

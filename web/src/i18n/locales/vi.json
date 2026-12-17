@@ -5181,6 +5181,7 @@
     "This month": "Tháng này",
     "This page has not been created yet.": "Trang này chưa được tạo.",
     "This plan does not allow balance redemption": "Gói này không cho phép thanh toán bằng số dư",
+    "This price table cannot be saved because the editor key {{key}} is not mapped.": "Không thể lưu bảng giá này vì khóa {{key}} của trình soạn thảo chưa được ánh xạ tới biểu mẫu.",
     "This project has no budget cap, so a positive key quota is required.": "Dự án này không có hạn mức ngân sách, vì vậy cần nhập hạn mức khóa lớn hơn 0.",
     "This project must be used in compliance with the": "Dự án này phải được sử dụng tuân thủ theo",
     "This removes {{count}} failed models from this channel. This action cannot be undone.": "Thao tác này sẽ xóa {{count}} mô hình thất bại khỏi kênh này. Không thể hoàn tác.",

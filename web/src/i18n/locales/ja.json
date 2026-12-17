@@ -5181,6 +5181,7 @@
     "This month": "今月",
     "This page has not been created yet.": "このページはまだ作成されていません。",
     "This plan does not allow balance redemption": "このプランでは残高での交換は許可されていません",
+    "This price table cannot be saved because the editor key {{key}} is not mapped.": "この価格表は保存できません。エディターのキー {{key}} がフォームにマッピングされていません。",
     "This project has no budget cap, so a positive key quota is required.": "このプロジェクトには予算上限がないため、0 より大きいキークォータが必要です。",
     "This project must be used in compliance with the": "このプロジェクトは、以下を遵守して使用する必要があります",
     "This removes {{count}} failed models from this channel. This action cannot be undone.": "この操作はこのチャンネルから失敗した {{count}} 個のモデルを削除します。元に戻せません。",

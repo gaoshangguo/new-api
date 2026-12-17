@@ -5181,6 +5181,7 @@
     "This month": "本月获得",
     "This page has not been created yet.": "此页面尚未创建。",
     "This plan does not allow balance redemption": "该套餐不允许使用余额兑换",
+    "This price table cannot be saved because the editor key {{key}} is not mapped.": "无法保存此价格表：编辑器字段 {{key}} 未映射到表单。",
     "This project has no budget cap, so a positive key quota is required.": "该项目未设置预算上限，因此必须填写大于 0 的密钥额度。",
     "This project must be used in compliance with the": "此项目的使用必须遵守",
     "This removes {{count}} failed models from this channel. This action cannot be undone.": "此操作将从该渠道移除 {{count}} 个测试失败的模型，且无法撤销。",

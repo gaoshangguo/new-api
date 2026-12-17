@@ -47,7 +47,7 @@ import {
   type ModelRatioVisualEditorHandle,
 } from './model-ratio-visual-editor'
 
-type ModelFormValues = {
+export type ModelFormValues = {
   ModelPrice: string
   ModelRatio: string
   CacheRatio: string
@@ -74,6 +74,31 @@ type ModelRatioFormProps = {
   isResetting: boolean
   variant?: 'default' | 'unset'
 }
+
+// Field map for every option key the visual pricing editor emits. An unmapped
+// dotted key would be written by react-hook-form as a nested object
+// ({ billing_setting: {...} }) instead of the intended flat form field, so the
+// value would be silently dropped on save. Keep this list complete; the pricing
+// form test asserts it covers every key the editor emits.
+export const VISUAL_EDITOR_FIELD_BY_OPTION = new Map<
+  string,
+  keyof ModelFormValues
+>([
+  ['ModelPrice', 'ModelPrice'],
+  ['ModelRatio', 'ModelRatio'],
+  ['CacheRatio', 'CacheRatio'],
+  ['CreateCacheRatio', 'CreateCacheRatio'],
+  ['CompletionRatio', 'CompletionRatio'],
+  ['ImageRatio', 'ImageRatio'],
+  ['AudioRatio', 'AudioRatio'],
+  ['AudioCompletionRatio', 'AudioCompletionRatio'],
+  ['billing_setting.billing_mode', 'BillingMode'],
+  ['billing_setting.billing_expr', 'BillingExpr'],
+  ['billing_setting.billing_duration_price', 'BillingDurationPrice'],
+  ['billing_setting.billing_token_price', 'BillingTokenPrice'],
+  ['billing_setting.billing_duration_price_ref', 'BillingDurationPriceRef'],
+  ['billing_setting.billing_token_price_ref', 'BillingTokenPriceRef'],
+])
 
 type ModelJsonFieldName =
   | 'ModelPrice'
@@ -307,15 +332,19 @@ export const ModelRatioForm = memo(function ModelRatioForm({
               onSave={handleSave}
               isSaving={isSaving}
               onChange={(field, value) => {
-                const fieldMap: Record<string, keyof ModelFormValues> = {
-                  'billing_setting.billing_mode': 'BillingMode',
-                  'billing_setting.billing_expr': 'BillingExpr',
-                  'billing_setting.billing_duration_price':
-                    'BillingDurationPrice',
-                  'billing_setting.billing_token_price': 'BillingTokenPrice',
+                const formField = VISUAL_EDITOR_FIELD_BY_OPTION.get(field)
+                if (!formField) {
+                  // Ignoring an unknown key would silently lose the edit, so
+                  // surface it: it means the editor emits a key this form does
+                  // not persist yet.
+                  toast.error(
+                    t(
+                      'This price table cannot be saved because the editor key {{key}} is not mapped.',
+                      { key: field }
+                    )
+                  )
+                  return
                 }
-                const formField =
-                  fieldMap[field] || (field as keyof ModelFormValues)
                 handleFieldChange(formField, value)
               }}
             />
