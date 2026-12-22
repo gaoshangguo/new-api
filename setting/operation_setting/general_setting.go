@@ -8,6 +8,12 @@ const (
 	QuotaDisplayTypeCNY    = "CNY"
 	QuotaDisplayTypeTokens = "TOKENS"
 	QuotaDisplayTypeCustom = "CUSTOM"
+
+	// DefaultQuotaDisplayType is the platform billing currency. The console,
+	// project budgets, vouchers and statements all price in renminbi, so a fresh
+	// installation and the legacy DisplayInCurrencyEnabled toggle must both
+	// resolve to CNY instead of dollars.
+	DefaultQuotaDisplayType = QuotaDisplayTypeCNY
 )
 
 type GeneralSetting struct {
@@ -27,11 +33,17 @@ type GeneralSetting struct {
 }
 
 // 默认配置
+//
+// QuotaDisplayType defaults to CNY because the platform bills in renminbi:
+// project budgets, vouchers and statements must render the same currency the
+// business team invoices in. An installation that already stored its own
+// general_setting.quota_display_type keeps that value, so this only changes the
+// behaviour of a fresh or unconfigured console.
 var generalSetting = GeneralSetting{
 	DocsLink:                   "",
 	PingIntervalEnabled:        false,
 	PingIntervalSeconds:        60,
-	QuotaDisplayType:           QuotaDisplayTypeUSD,
+	QuotaDisplayType:           QuotaDisplayTypeCNY,
 	CustomCurrencySymbol:       "¤",
 	CustomCurrencyExchangeRate: 1.0,
 }
@@ -58,6 +70,20 @@ func IsCNYDisplay() bool {
 // GetQuotaDisplayType 返回额度展示类型
 func GetQuotaDisplayType() string {
 	return generalSetting.QuotaDisplayType
+}
+
+// GetDisplayCurrencyCode 返回控制台展示额度所用的货币代码。
+// TOKENS 不是货币，因此回落到 USD，使换算逻辑始终有一个确定的货币基准。
+func GetDisplayCurrencyCode() string {
+	switch generalSetting.QuotaDisplayType {
+	case QuotaDisplayTypeCNY:
+		return QuotaDisplayTypeCNY
+	case QuotaDisplayTypeCustom:
+		// CUSTOM 是管理员自定义的货币（如积分），沿用配置的汇率换算。
+		return QuotaDisplayTypeCustom
+	default:
+		return QuotaDisplayTypeUSD
+	}
 }
 
 // GetCurrencySymbol 返回当前展示类型对应符号

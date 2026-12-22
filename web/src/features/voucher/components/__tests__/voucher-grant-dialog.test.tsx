@@ -22,12 +22,29 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { createVoucherGrant } from '../../api'
 import { VoucherGrantDialog } from '../voucher-grant-dialog'
+import {
+  DEFAULT_CURRENCY_CONFIG,
+  useSystemConfigStore,
+} from '@/stores/system-config-store'
 
 vi.mock('../../api', () => ({
   createVoucherGrant: vi.fn(async () => ({})),
 }))
 
 const companies = [{ id: 12, name: 'Acme', owner_user_id: 77 }]
+
+function setDisplayCurrency(type: 'USD' | 'CNY', rate: number) {
+  useSystemConfigStore.setState({
+    config: {
+      ...useSystemConfigStore.getState().config,
+      currency: {
+        ...DEFAULT_CURRENCY_CONFIG,
+        quotaDisplayType: type,
+        usdExchangeRate: rate,
+      },
+    },
+  })
+}
 
 function renderDialog() {
   return render(
@@ -50,8 +67,9 @@ async function fillRequiredFields(user: ReturnType<typeof userEvent.setup>) {
 }
 
 // The dialog is the only place an offline rebate becomes an API call, so it
-// owns the payload contract the backend validates: money as a string,
-// upper-case currency, epoch-second expiry, owner as beneficiary.
+// owns the payload contract the backend validates: money as a string, the
+// currency that was actually entered, epoch-second expiry, owner as
+// beneficiary.
 describe('VoucherGrantDialog', () => {
   beforeEach(() => {
     vi.mocked(createVoucherGrant).mockClear()
@@ -59,12 +77,11 @@ describe('VoucherGrantDialog', () => {
 
   test('submits money, currency and expiry in the shape the API expects', async () => {
     const user = userEvent.setup()
+    setDisplayCurrency('CNY', 7.3)
     renderDialog()
 
     await fillRequiredFields(user)
     await user.type(screen.getByLabelText(/Voucher amount/), '12.5')
-    await user.clear(screen.getByLabelText(/Currency/))
-    await user.type(screen.getByLabelText(/Currency/), 'cny')
     await user.type(
       screen.getByLabelText(/External reference/),
       'REBATE-2026-01'
@@ -78,6 +95,8 @@ describe('VoucherGrantDialog', () => {
       company_id: 12,
       beneficiary_user_id: 77,
       input_amount: '12.500000',
+      // The platform bills in CNY, so an unlabelled entry must be recorded as
+      // CNY instead of silently being converted as if it were USD.
       currency: 'CNY',
       external_reference: 'REBATE-2026-01',
       reason: 'Q1 offline rebate',
@@ -85,8 +104,24 @@ describe('VoucherGrantDialog', () => {
     expect(payload.expires_at).toBeGreaterThan(Math.floor(Date.now() / 1000))
   })
 
+  test('previews a CNY amount at the configured rate instead of the USD ratio', async () => {
+    const user = userEvent.setup()
+    setDisplayCurrency('CNY', 7.3)
+    renderDialog()
+
+    // ¥730 buys 100 USD of credit, i.e. 100 * 500000 quota, which renders back
+    // as ¥730. The wrong (USD-only) conversion would show ¥5,329 — a 7.3x
+    // overstatement that hides the overpayment from the operator.
+    await user.type(screen.getByLabelText(/Voucher amount/), '730')
+    const preview = screen.getByText(/Quota preview/)
+    expect(preview).toHaveTextContent('¥730')
+    expect(preview).not.toHaveTextContent('5,329')
+    expect(preview).toHaveTextContent('68493 quota per currency unit')
+  })
+
   test('refuses to submit without an external reference', async () => {
     const user = userEvent.setup()
+    setDisplayCurrency('USD', 1)
     renderDialog()
 
     await fillRequiredFields(user)
@@ -99,6 +134,7 @@ describe('VoucherGrantDialog', () => {
 
   test('refuses to submit a non-positive amount', async () => {
     const user = userEvent.setup()
+    setDisplayCurrency('USD', 1)
     renderDialog()
 
     await fillRequiredFields(user)

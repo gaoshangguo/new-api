@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/assert"
@@ -116,6 +117,63 @@ func TestVoucherGrantRequiresIndependentApproval(t *testing.T) {
 	var ownerAfter User
 	require.NoError(t, DB.First(&ownerAfter, company.OwnerUserId).Error)
 	assert.Equal(t, ownerBefore.Quota, ownerAfter.Quota)
+}
+
+// 人民币录券必须按汇率折算成额度：否则一张 ¥730 的券会按 730×QuotaPerUnit
+// 发出去，等于 ¥5329 的返点，放大 7.3 倍。
+func TestVoucherGrantConvertsCurrencyByExchangeRate(t *testing.T) {
+	entry, _, company := setupVoucherFixture(t)
+	previous := *operation_setting.GetGeneralSetting()
+	previousRate := operation_setting.USDExchangeRate
+	operation_setting.USDExchangeRate = 7.3
+	t.Cleanup(func() {
+		*operation_setting.GetGeneralSetting() = previous
+		operation_setting.USDExchangeRate = previousRate
+	})
+
+	cnyGrant := &VoucherGrant{
+		CompanyId:         company.Id,
+		BeneficiaryUserId: company.OwnerUserId,
+		InputAmount:       decimal.NewFromInt(730),
+		Currency:          "CNY",
+		ExternalReference: "rebate-cny",
+		Reason:            "Q1 rebate in CNY",
+		ExpiresAt:         voucherFixtureExpiry(24),
+		CreatedBy:         entry.UserId,
+	}
+	require.NoError(t, CreateVoucherGrant(cnyGrant, entry))
+	assert.Equal(t, int(100*common.QuotaPerUnit), cnyGrant.AmountQuota,
+		"¥730 at 7.3 CNY/USD is 100 USD of credit, not 730")
+
+	usdGrant := &VoucherGrant{
+		CompanyId:         company.Id,
+		BeneficiaryUserId: company.OwnerUserId,
+		InputAmount:       decimal.NewFromInt(100),
+		Currency:          "USD",
+		ExternalReference: "rebate-usd",
+		Reason:            "Q1 rebate in USD",
+		ExpiresAt:         voucherFixtureExpiry(24),
+		CreatedBy:         entry.UserId,
+	}
+	require.NoError(t, CreateVoucherGrant(usdGrant, entry))
+	assert.Equal(t, cnyGrant.AmountQuota, usdGrant.AmountQuota,
+		"the same money must produce the same quota regardless of entry currency")
+
+	// An unknown currency cannot be converted, and silently falling back to the
+	// USD ratio would repeat the overpayment under a different label.
+	unknown := &VoucherGrant{
+		CompanyId:         company.Id,
+		BeneficiaryUserId: company.OwnerUserId,
+		InputAmount:       decimal.NewFromInt(10),
+		Currency:          "JPY",
+		ExternalReference: "rebate-jpy",
+		Reason:            "unsupported currency",
+		ExpiresAt:         voucherFixtureExpiry(24),
+		CreatedBy:         entry.UserId,
+	}
+	err := CreateVoucherGrant(unknown, entry)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "unsupported voucher currency")
 }
 
 // 同一张线下返点凭证不能被录入两次，否则返点会被重复记账。

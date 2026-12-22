@@ -345,8 +345,10 @@ func updateOptionMap(key string, value string) (err error) {
 			common.LogConsumeEnabled = boolValue
 		case "DisplayInCurrencyEnabled":
 			// 兼容旧字段：同步到新配置 general_setting.quota_display_type（运行时生效）
-			// true -> USD, false -> TOKENS
-			newVal := "USD"
+			// true -> 平台计价货币（人民币）, false -> TOKENS。
+			// 不能写死 USD：平台统一以人民币计价，旧开关只表达“显示货币或不显示”，
+			// 写死美元会让一次旧开关操作把全站货种改回美元。
+			newVal := operation_setting.DefaultQuotaDisplayType
 			if !boolValue {
 				newVal = "TOKENS"
 			}

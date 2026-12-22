@@ -34,6 +34,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
+import { getCurrencyLabel } from '@/lib/currency'
 import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
 
 import {
@@ -57,9 +58,10 @@ import {
 
 const EMPTY_LIMITS = '[]'
 
-// Budget is entered in USD because that is the unit the pricing console uses.
-// The API stores quota, so the value is converted through the shared helper to
-// keep the console and the gateway in agreement on QuotaPerUnit.
+// Budget is entered in the console's display currency (CNY on this platform).
+// The API stores quota, so the value goes through the shared helper, which
+// applies the configured USD rate and keeps the console and the gateway in
+// agreement on QuotaPerUnit.
 function toQuota(value: string): number {
   return parseQuotaFromDollars(Number(value) || 0)
 }
@@ -75,11 +77,14 @@ function ProjectBudgetFields(props: {
   onLowBalanceChange: (value: string) => void
 }) {
   const { t } = useTranslation()
+  const currency = getCurrencyLabel()
   return (
     <div className='flex flex-col gap-3'>
       <div className='grid grid-cols-2 gap-3'>
         <div className='flex flex-col gap-1'>
-          <Label>{t('Project budget (USD)')}</Label>
+          <Label>
+            {t('Project budget')} ({currency})
+          </Label>
           <Input
             type='number'
             min='0'
@@ -89,7 +94,9 @@ function ProjectBudgetFields(props: {
           />
         </div>
         <div className='flex flex-col gap-1'>
-          <Label>{t('Low balance threshold (USD)')}</Label>
+          <Label>
+            {t('Low balance threshold')} ({currency})
+          </Label>
           <Input
             type='number'
             min='0'

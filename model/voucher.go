@@ -3,10 +3,12 @@ package model
 import (
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/setting/operation_setting"
 
 	"github.com/shopspring/decimal"
 	"gorm.io/gorm"
@@ -126,6 +128,33 @@ type VoucherSummary struct {
 	ExpiredQuota   int64 `json:"expired_quota"`
 }
 
+// voucherGrantQuotaForAmount converts a rebate amount entered in currency into
+// quota units. QuotaPerUnit means "quota units per USD", so an amount in any
+// other currency must first be divided by the USD rate: recording ¥1000 as
+// 1000 * QuotaPerUnit would issue a voucher worth ¥7300 at a 7.3 rate, i.e. a
+// 7.3x rebate overpayment. The conversion stays strict so an oversized rebate
+// fails loudly instead of clamping to a wrong amount.
+func voucherGrantQuotaForAmount(currency string, amount decimal.Decimal) (int, error) {
+	if currency == "" || currency == operation_setting.QuotaDisplayTypeUSD {
+		return common.QuotaFromDecimalStrict(amount.Mul(decimal.NewFromFloat(common.QuotaPerUnit)))
+	}
+	var rate float64
+	switch currency {
+	case operation_setting.QuotaDisplayTypeCNY:
+		rate = operation_setting.USDExchangeRate
+	case operation_setting.QuotaDisplayTypeCustom:
+		rate = operation_setting.GetGeneralSetting().CustomCurrencyExchangeRate
+	default:
+		return 0, fmt.Errorf("unsupported voucher currency %q: only %s, %s, and CUSTOM are configured",
+			currency, operation_setting.QuotaDisplayTypeUSD, operation_setting.QuotaDisplayTypeCNY)
+	}
+	if rate <= 0 || math.IsNaN(rate) || math.IsInf(rate, 0) {
+		return 0, errors.New("voucher currency exchange rate is not configured")
+	}
+	usdAmount := amount.Div(decimal.NewFromFloat(rate))
+	return common.QuotaFromDecimalStrict(usdAmount.Mul(decimal.NewFromFloat(common.QuotaPerUnit)))
+}
+
 // CreateVoucherGrant records a finance operator's offline rebate as a pending
 // grant. Amount conversion is strict: a value that would saturate the int32
 // quota domain is rejected instead of silently clamped, because a clamped grant
@@ -139,7 +168,9 @@ func CreateVoucherGrant(req *VoucherGrant, actor BusinessActor) error {
 	req.Note = strings.TrimSpace(req.Note)
 	req.Currency = strings.ToUpper(strings.TrimSpace(req.Currency))
 	if req.Currency == "" {
-		req.Currency = "USD"
+		// Default to the currency the platform bills in, so finance never has to
+		// remember that an unlabelled amount is silently treated as USD.
+		req.Currency = operation_setting.GetDisplayCurrencyCode()
 	}
 	if req.CompanyId <= 0 || req.BeneficiaryUserId <= 0 || req.ExternalReference == "" || req.Reason == "" {
 		return errors.New("company, beneficiary, external reference, and reason are required")
@@ -150,9 +181,7 @@ func CreateVoucherGrant(req *VoucherGrant, actor BusinessActor) error {
 	if !req.InputAmount.IsPositive() {
 		return errors.New("voucher amount must be positive")
 	}
-	// QuotaPerUnit is "quota units per currency unit"; the multiplication is
-	// bounded by QuotaFromDecimalStrict so an oversized rebate fails loudly.
-	quota, err := common.QuotaFromDecimalStrict(req.InputAmount.Mul(decimal.NewFromFloat(common.QuotaPerUnit)))
+	quota, err := voucherGrantQuotaForAmount(req.Currency, req.InputAmount)
 	if err != nil {
 		return err
 	}

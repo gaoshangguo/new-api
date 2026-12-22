@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { getCurrencyDisplay } from '@/lib/currency'
 import { formatQuota } from '@/lib/format'
 
 import { createVoucherGrant } from '../api'
@@ -35,8 +36,15 @@ export type VoucherCompanyOption = {
   owner_user_id: number
 }
 
-export const DEFAULT_QUOTA_PER_UNIT = 500000
-const DEFAULT_CURRENCY = 'USD'
+// Finance records the rebate in money, so the field must start on the currency
+// the platform actually bills in (CNY) instead of a hardcoded dollar default
+// that silently mislabels the amount.
+function defaultVoucherCurrency(): string {
+  const { config } = getCurrencyDisplay()
+  if (config.quotaDisplayType === 'CNY') return 'CNY'
+  if (config.quotaDisplayType === 'CUSTOM') return 'CUSTOM'
+  return 'USD'
+}
 
 export function VoucherGrantDialog(props: {
   open: boolean
@@ -46,10 +54,26 @@ export function VoucherGrantDialog(props: {
   onCreated: () => void
 }) {
   const { t } = useTranslation()
-  const quotaPerUnit = props.quotaPerUnit ?? DEFAULT_QUOTA_PER_UNIT
+  const { config } = getCurrencyDisplay()
+  // The preview must use the quota-per-USD the backend actually applies, not a
+  // hardcoded 500000: an admin-configured QuotaPerUnit would otherwise show a
+  // preview that disagrees with the quota the grant really issues.
+  const quotaPerUnit = props.quotaPerUnit ?? config.quotaPerUnit
+  const supportedCurrencies = useMemo(() => {
+    const codes = ['CNY', 'USD']
+    if (config.quotaDisplayType === 'CUSTOM') codes.push('CUSTOM')
+    return codes
+  }, [config.quotaDisplayType])
+  const currencyLabels: Record<string, string> = {
+    CNY: t('CNY (rate {{rate}} CNY = 1 USD credit)', {
+      rate: config.usdExchangeRate,
+    }),
+    USD: 'USD',
+    CUSTOM: config.customCurrencySymbol,
+  }
   const [companyId, setCompanyId] = useState('')
   const [amount, setAmount] = useState('')
-  const [currency, setCurrency] = useState(DEFAULT_CURRENCY)
+  const [currency, setCurrency] = useState(defaultVoucherCurrency)
   const [externalReference, setExternalReference] = useState('')
   const [reason, setReason] = useState('')
   const [note, setNote] = useState('')
@@ -60,7 +84,7 @@ export function VoucherGrantDialog(props: {
     if (!props.open) return
     setCompanyId('')
     setAmount('')
-    setCurrency(DEFAULT_CURRENCY)
+    setCurrency(defaultVoucherCurrency())
     setExternalReference('')
     setReason('')
     setNote('')
@@ -70,13 +94,29 @@ export function VoucherGrantDialog(props: {
   const selectedCompany = props.companies.find(
     (company) => String(company.id) === companyId
   )
-  // Finance works in money, not quota units. The preview keeps the conversion
-  // visible so a mis-scaled entry is caught before submit.
+  // The backend converts an amount in another currency by the configured rate
+  // before turning it into quota, so the preview must apply the same rate.
+  // Showing `amount * quotaPerUnit` would display a ¥1000 rebate as 7.3x its
+  // real value and hide exactly the mistake this field is meant to catch.
+  const currencyRate = useMemo(() => {
+    if (currency === 'USD') return 1
+    if (currency === 'CNY') return config.usdExchangeRate
+    if (currency === 'CUSTOM') return config.customCurrencyExchangeRate
+    return 0
+  }, [currency, config])
   const quotaPreview = useMemo(() => {
     const parsed = Number(amount)
     if (!Number.isFinite(parsed) || parsed <= 0) return 0
-    return Math.round(parsed * quotaPerUnit)
-  }, [amount, quotaPerUnit])
+    if (!Number.isFinite(currencyRate) || currencyRate <= 0) return 0
+    return Math.round((parsed / currencyRate) * quotaPerUnit)
+  }, [amount, currencyRate, quotaPerUnit])
+  // One unit of the entered currency is worth quotaPerUnit/rate quota units,
+  // so the hint must move with the selected currency instead of always
+  // claiming the USD ratio.
+  const quotaPerCurrencyUnit = useMemo(() => {
+    if (!Number.isFinite(currencyRate) || currencyRate <= 0) return 0
+    return Math.round(quotaPerUnit / currencyRate)
+  }, [currencyRate, quotaPerUnit])
 
   const handleSave = async () => {
     if (!selectedCompany) {
@@ -101,13 +141,17 @@ export function VoucherGrantDialog(props: {
       toast.error(t('Expiry must be in the future'))
       return
     }
+    if (quotaPreview <= 0) {
+      toast.error(t('The chosen currency has no configured exchange rate'))
+      return
+    }
     setSaving(true)
     try {
       await createVoucherGrant({
         company_id: selectedCompany.id,
         beneficiary_user_id: selectedCompany.owner_user_id,
         input_amount: parsedAmount.toFixed(6),
-        currency: currency.trim().toUpperCase() || DEFAULT_CURRENCY,
+        currency,
         external_reference: externalReference.trim(),
         reason: reason.trim(),
         note: note.trim() || undefined,
@@ -178,18 +222,26 @@ export function VoucherGrantDialog(props: {
           </div>
           <div className='flex flex-col gap-1'>
             <Label htmlFor='voucher-currency'>{t('Currency')}</Label>
-            <Input
+            <select
               id='voucher-currency'
+              className='border-input bg-background h-9 rounded-md border px-3 text-sm'
               value={currency}
               onChange={(event) => setCurrency(event.currentTarget.value)}
-              maxLength={8}
-            />
+            >
+              {supportedCurrencies.map((code) => (
+                <option key={code} value={code}>
+                  {currencyLabels[code] ?? code}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
         <p className='text-muted-foreground text-xs'>
           {t('Quota preview: {{quota}}', { quota: formatQuota(quotaPreview) })}
           {' · '}
-          {t('{{count}} quota per currency unit', { count: quotaPerUnit })}
+          {t('{{count}} quota per currency unit', {
+            count: quotaPerCurrencyUnit,
+          })}
         </p>
         <div className='flex flex-col gap-1'>
           <Label htmlFor='voucher-external-reference'>
