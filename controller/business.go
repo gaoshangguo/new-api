@@ -396,6 +396,63 @@ func UpdateCompany(c *gin.Context) {
 	common.ApiSuccess(c, company)
 }
 
+// UpdateSalesCustomerProfile lets the assigned sales user maintain the customer's
+// commercial profile. Scope is decided by the active assignment, not by a
+// platform-wide company permission: the sales workspace only exposes customers
+// assigned to the caller, and a sales user has no other way to fix a legal name
+// or contact after assignment.
+func UpdateSalesCustomerProfile(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input model.Company
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	input.Id = company.Id
+	if err := model.UpdateCompanyProfile(&input, businessAuditActor(c)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, company.OwnerUserId, "company.sales.update", map[string]interface{}{
+		"company_id": company.Id, "company_name": input.Name,
+	})
+	common.ApiSuccess(c, input)
+}
+
+// salesCustomerProfileView is the editable commercial profile of an assigned
+// customer. Rate limits and wallet ownership stay out of it: the sales user may
+// correct billing details, not change platform controls.
+type salesCustomerProfileView struct {
+	Id            int    `json:"id"`
+	Name          string `json:"name"`
+	CreditCode    string `json:"credit_code"`
+	ContactName   string `json:"contact_name"`
+	ContactEmail  string `json:"contact_email"`
+	ContactPhone  string `json:"contact_phone"`
+	InvoiceRemark string `json:"invoice_remark"`
+}
+
+func GetSalesCustomerProfile(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, salesCustomerProfileView{
+		Id:            company.Id,
+		Name:          company.Name,
+		CreditCode:    company.CreditCode,
+		ContactName:   company.ContactName,
+		ContactEmail:  company.ContactEmail,
+		ContactPhone:  company.ContactPhone,
+		InvoiceRemark: company.InvoiceRemark,
+	})
+}
+
 func ListCompanyProjects(c *gin.Context) {
 	companyID, err := businessPathID(c, "id")
 	if err != nil {
@@ -609,7 +666,8 @@ func DeleteBusinessCompany(c *gin.Context) {
 	common.ApiSuccess(c, gin.H{"company_id": companyID})
 }
 
-func UnbindBusinessProjectToken(c *gin.Context) {	projectID, err := businessPathID(c, "id")
+func UnbindBusinessProjectToken(c *gin.Context) {
+	projectID, err := businessPathID(c, "id")
 	if err != nil {
 		common.ApiError(c, err)
 		return

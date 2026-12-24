@@ -33,6 +33,7 @@ import {
   type PlatformReadOnlyAdjustment,
   type BusinessAuditEvent,
   type SalesCustomer,
+  type SalesCustomerProfile,
   type SalesCustomerSummary,
   type SalesUsageLog,
   type BusinessFollowUp,
@@ -243,6 +244,29 @@ export async function getSalesCustomerSummary(
 ): Promise<SalesCustomerSummary> {
   const response = await api.get<ApiResponse<SalesCustomerSummary>>(
     `/api/business/sales/customers/${companyId}/summary`
+  )
+  return responseData(response.data)
+}
+
+// The assigned sales user maintains the customer's billing profile. The scope
+// is the active assignment, so the console must not send it to the
+// platform-only company endpoint.
+export async function getSalesCustomerProfile(
+  companyId: number
+): Promise<SalesCustomerProfile> {
+  const response = await api.get<ApiResponse<SalesCustomerProfile>>(
+    `/api/business/sales/customers/${companyId}/profile`
+  )
+  return responseData(response.data)
+}
+
+export async function updateSalesCustomerProfile(
+  companyId: number,
+  payload: UpdateBusinessCompanyPayload
+): Promise<SalesCustomerProfile> {
+  const response = await api.put<ApiResponse<SalesCustomerProfile>>(
+    `/api/business/sales/customers/${companyId}/profile`,
+    payload
   )
   return responseData(response.data)
 }

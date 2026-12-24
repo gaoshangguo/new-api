@@ -116,6 +116,8 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 		{
 			salesRoute.GET("/customers", controller.ListSalesCustomers)
 			salesRoute.GET("/customers/:id/summary", controller.GetSalesCustomerSummary)
+			salesRoute.GET("/customers/:id/profile", controller.GetSalesCustomerProfile)
+			salesRoute.PUT("/customers/:id/profile", controller.UpdateSalesCustomerProfile)
 			salesRoute.GET("/customers/:id/logs", controller.GetSalesCustomerLogs)
 			salesRoute.GET("/customers/:id/export-model-options", controller.GetSalesCustomerExportModelOptions)
 			salesRoute.GET("/customers/:id/ledger/export", controller.ExportSalesCustomerLedger)

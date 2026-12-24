@@ -81,6 +81,18 @@ export type SalesCustomer = {
   name: string
 }
 
+// Commercial profile the assigned sales user may maintain. Rate limits and the
+// wallet owner are platform-controlled, so they are intentionally absent.
+export type SalesCustomerProfile = {
+  id: number
+  name: string
+  credit_code: string
+  contact_name: string
+  contact_email: string
+  contact_phone: string
+  invoice_remark: string
+}
+
 export type SalesProject = {
   id: number
   name: string

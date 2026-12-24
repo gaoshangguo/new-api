@@ -52,10 +52,12 @@ import {
 import { SalesFollowUps } from './sales-follow-ups'
 import { SalesReminders } from './sales-reminders'
 import { SalesCustomerLogsDialog } from './sales-customer-logs'
+import { SalesCustomerProfileDialog } from './sales-customer-profile'
 
 export function SalesWorklist() {
   const [exportReport, setExportReport] = useState<'ledger' | 'consumption' | null>(null)
   const { t } = useTranslation()
+  const [profileOpen, setProfileOpen] = useState(false)
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(
     null
   )
@@ -239,6 +241,14 @@ export function SalesWorklist() {
               <p className='text-lg font-semibold'>
                 {summary.balance_available && summary.balance !== null ? formatQuota(summary.balance) : '—'}
               </p>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                onClick={() => setProfileOpen(true)}
+              >
+                {t('Edit customer profile')}
+              </Button>
             </div>
             <div className='grid gap-2 sm:grid-cols-6'>
               <div className='rounded-lg border p-3'>
@@ -380,6 +390,17 @@ export function SalesWorklist() {
           onOpenChange={setLogsOpen}
           companyId={selectedCustomerId}
           customerName={summary?.customer.name ?? ''}
+        />
+      )}
+      {selectedCustomerId != null && (
+        <SalesCustomerProfileDialog
+          open={profileOpen}
+          onOpenChange={setProfileOpen}
+          companyId={selectedCustomerId}
+          onSaved={() => {
+            void customersQuery.refetch()
+            void summaryQuery.refetch()
+          }}
         />
       )}
     </>

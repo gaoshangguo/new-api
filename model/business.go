@@ -543,21 +543,55 @@ func UpdateCompany(company *Company, actor BusinessActor) error {
 		if err := lockForUpdate(tx).First(&previous, company.Id).Error; err != nil {
 			return err
 		}
-		if company.OwnerUserId != 0 && company.OwnerUserId != previous.OwnerUserId {
-			return errors.New("company owner cannot be changed by a profile update")
-		}
-		company.OwnerUserId = previous.OwnerUserId
-		if err := tx.Model(&Company{}).Where("id = ?", company.Id).Updates(map[string]interface{}{
-			"name": company.Name, "credit_code": company.CreditCode, "contact_name": company.ContactName,
-			"contact_email": company.ContactEmail, "contact_phone": company.ContactPhone, "contacts": company.Contacts,
-			"invoice_remark": company.InvoiceRemark,
-			"rate_limit_rpm": company.RateLimitRPM, "rate_limit_tpm": company.RateLimitTPM,
-			"max_concurrent_requests": company.MaxConcurrentRequests,
-		}).Error; err != nil {
+		return saveCompanyProfileInTx(tx, company, previous, actor)
+	})
+}
+
+// UpdateCompanyProfile maintains the commercial profile of an enterprise on
+// behalf of its assigned sales user. That user holds no platform-wide company
+// permission, so the caller must authorize the assignment before calling;
+// this function only decides which fields the profile edit may touch.
+//
+// Rate limits stay under platform control: a sales user may fix a legal name,
+// credit code or contact but cannot lift a limit the platform configured.
+func UpdateCompanyProfile(company *Company, actor BusinessActor) error {
+	company.Name = strings.TrimSpace(company.Name)
+	if company.Id <= 0 || company.Name == "" {
+		return errors.New("company id and name are required")
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var previous Company
+		if err := lockForUpdate(tx).First(&previous, company.Id).Error; err != nil {
 			return err
 		}
-		return createBusinessAuditEvent(tx, actor, "company.update", "company", company.Id, "", previous, company)
+		company.RateLimitRPM = previous.RateLimitRPM
+		company.RateLimitTPM = previous.RateLimitTPM
+		company.MaxConcurrentRequests = previous.MaxConcurrentRequests
+		// The sales form does not expose the contacts JSON blob, so a decoded
+		// empty string must not wipe what the platform stored there.
+		company.Contacts = previous.Contacts
+		return saveCompanyProfileInTx(tx, company, previous, actor)
 	})
+}
+
+// saveCompanyProfileInTx persists the editable profile fields of a locked
+// company row. Ownership always comes from the stored row: a profile edit must
+// never be able to move a customer's billing wallet.
+func saveCompanyProfileInTx(tx *gorm.DB, company *Company, previous Company, actor BusinessActor) error {
+	if company.OwnerUserId != 0 && company.OwnerUserId != previous.OwnerUserId {
+		return errors.New("company owner cannot be changed by a profile update")
+	}
+	company.OwnerUserId = previous.OwnerUserId
+	if err := tx.Model(&Company{}).Where("id = ?", company.Id).Updates(map[string]interface{}{
+		"name": company.Name, "credit_code": company.CreditCode, "contact_name": company.ContactName,
+		"contact_email": company.ContactEmail, "contact_phone": company.ContactPhone, "contacts": company.Contacts,
+		"invoice_remark": company.InvoiceRemark,
+		"rate_limit_rpm": company.RateLimitRPM, "rate_limit_tpm": company.RateLimitTPM,
+		"max_concurrent_requests": company.MaxConcurrentRequests,
+	}).Error; err != nil {
+		return err
+	}
+	return createBusinessAuditEvent(tx, actor, "company.update", "company", company.Id, "", previous, company)
 }
 
 func CreateBusinessProject(project *BusinessProject, actor BusinessActor) error {
