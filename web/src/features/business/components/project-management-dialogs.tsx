@@ -35,7 +35,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { getCurrencyLabel } from '@/lib/currency'
-import { parseQuotaFromDollars, quotaUnitsToDollars } from '@/lib/format'
+import { parseQuotaFromDollars, quotaUnitsToEditableAmount } from '@/lib/format'
 
 import {
   assignBusinessProjectToken,
@@ -66,8 +66,13 @@ function toQuota(value: string): number {
   return parseQuotaFromDollars(Number(value) || 0)
 }
 
+// Quota is an integer count of 1/QuotaPerUnit currency units, so converting it
+// back is not exact: 1000 CNY becomes 68493151 quota, which formats as
+// "1000.0000045999999". Showing that raw float to the operator is unreadable and
+// editing it re-saves a rounded amount. Round to the same precision the console
+// uses for currency input instead.
 function fromQuota(quota: number): string {
-  return String(quotaUnitsToDollars(quota))
+  return String(quotaUnitsToEditableAmount(quota))
 }
 
 function ProjectBudgetFields(props: {

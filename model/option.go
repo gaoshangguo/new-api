@@ -3,6 +3,7 @@ package model
 import (
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
@@ -14,6 +15,11 @@ import (
 	"github.com/QuantumNous/new-api/setting/system_setting"
 	"gorm.io/gorm"
 )
+
+// explicitDisplayTypeRow tracks whether general_setting.quota_display_type is
+// persisted. While it is, that key owns the runtime currency and the deprecated
+// DisplayInCurrencyEnabled toggle must not overwrite it.
+var explicitDisplayTypeRow atomic.Bool
 
 type Option struct {
 	Key   string `json:"key" gorm:"primaryKey"`
@@ -191,6 +197,20 @@ func InitOptionMap() {
 
 func loadOptionsFromDatabase() {
 	options, _ := AllOption()
+	// DisplayInCurrencyEnabled is a deprecated second writer of the same runtime
+	// field as general_setting.quota_display_type, and database row order is
+	// unspecified. Replaying both rows let the legacy flag silently revert an
+	// administrator's explicit display type — and therefore the whole billing
+	// currency — on some boots. Presence of the explicit key is therefore
+	// resolved first, and updateOptionMap gives that key sole ownership.
+	explicitStored := false
+	for _, option := range options {
+		if option.Key == "general_setting.quota_display_type" {
+			explicitStored = true
+			break
+		}
+	}
+	explicitDisplayTypeRow.Store(explicitStored)
 	for _, option := range options {
 		err := updateOptionMap(option.Key, option.Value)
 		if err != nil {
@@ -291,6 +311,12 @@ func updateOptionMap(key string, value string) (err error) {
 	defer common.OptionMapRWMutex.Unlock()
 	common.OptionMap[key] = value
 
+	// 显式展示类型一经写入即成为唯一权威：随后的旧开关写入不再改写该字段，
+	// 也不必等到下一次配置同步才生效。
+	if key == "general_setting.quota_display_type" {
+		explicitDisplayTypeRow.Store(true)
+	}
+
 	// 检查是否是模型配置 - 使用更规范的方式处理
 	if handleConfigUpdate(key, value) {
 		return nil // 已由配置系统处理
@@ -344,10 +370,15 @@ func updateOptionMap(key string, value string) (err error) {
 		case "LogConsumeEnabled":
 			common.LogConsumeEnabled = boolValue
 		case "DisplayInCurrencyEnabled":
-			// 兼容旧字段：同步到新配置 general_setting.quota_display_type（运行时生效）
+			// 兼容旧字段：旧开关只表达“显示货币或不显示”。
 			// true -> 平台计价货币（人民币）, false -> TOKENS。
-			// 不能写死 USD：平台统一以人民币计价，旧开关只表达“显示货币或不显示”，
-			// 写死美元会让一次旧开关操作把全站货种改回美元。
+			// 不能写死 USD：写死美元会让一次旧开关操作把全站货种改回美元。
+			// 显式 general_setting.quota_display_type 已存在时由它独占该字段：
+			// 否则旧开关一次操作就会覆盖管理员的选择，且下一次配置同步会按数据库
+			// 行顺序反复搬运，前端货币随重启漂移。
+			if explicitDisplayTypeRow.Load() {
+				break
+			}
 			newVal := operation_setting.DefaultQuotaDisplayType
 			if !boolValue {
 				newVal = "TOKENS"

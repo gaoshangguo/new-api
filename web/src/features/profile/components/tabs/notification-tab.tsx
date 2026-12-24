@@ -31,7 +31,7 @@ import {
   formatQuota,
   getEditableQuotaStep,
   parseQuotaFromDollars,
-  quotaUnitsToDollars,
+  quotaUnitsToEditableAmount,
 } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 
@@ -224,7 +224,7 @@ export function NotificationTab({ profile, onUpdate }: NotificationTabProps) {
           className='h-9'
           min={getEditableQuotaStep()}
           step={getEditableQuotaStep()}
-          value={quotaUnitsToDollars(settings.quota_warning_threshold ?? 0)}
+          value={quotaUnitsToEditableAmount(settings.quota_warning_threshold ?? 0)}
           onChange={(e) =>
             updateField(
               'quota_warning_threshold',

@@ -27,7 +27,7 @@ import { Label } from '@/components/ui/label'
 import {
   formatQuota,
   parseQuotaFromDollars,
-  quotaUnitsToDollars,
+  quotaUnitsToEditableAmount,
 } from '@/lib/format'
 import {
   DEFAULT_CURRENCY_CONFIG,
@@ -56,8 +56,12 @@ export function TransferDialog({
       ? currencyConfig.quotaPerUnit
       : DEFAULT_CURRENCY_CONFIG.quotaPerUnit
   )
-  const minimumAmount = quotaUnitsToDollars(minimumQuota)
-  const maximumAmount = quotaUnitsToDollars(availableQuota)
+  // These feed an editable amount input, so they must use the same precision as
+  // the currency field: raw quota division produces values like
+  // 1.0000027 that the operator cannot read and that re-save as a rounded
+  // transfer.
+  const minimumAmount = quotaUnitsToEditableAmount(minimumQuota)
+  const maximumAmount = quotaUnitsToEditableAmount(availableQuota)
   const [amount, setAmount] = useState(minimumAmount)
   const transferQuota = parseQuotaFromDollars(amount)
   const canTransfer =
