@@ -183,6 +183,8 @@ export function Footer(props: FooterProps) {
       {
         title: t('footer.columns.about.title'),
         links: [
+          // These describe the hosted project, so they stay external. The Docs
+          // column above is the site's own documentation instead.
           {
             text: t('footer.columns.about.links.aboutProject'),
             href: 'https://docs.newapi.pro/wiki/project-introduction/',
@@ -200,17 +202,20 @@ export function Footer(props: FooterProps) {
       {
         title: t('footer.columns.docs.title'),
         links: [
+          // Same-site documentation routes. These previously pointed at the
+          // upstream project's docs site, so a self-hosted deployment sent its
+          // users to another product's manual.
           {
             text: t('footer.columns.docs.links.quickStart'),
-            href: 'https://docs.newapi.pro/getting-started/',
+            href: '/docs/quick-start',
           },
           {
             text: t('footer.columns.docs.links.installation'),
-            href: 'https://docs.newapi.pro/installation/',
+            href: '/docs/installation',
           },
           {
             text: t('footer.columns.docs.links.apiDocs'),
-            href: 'https://docs.newapi.pro/api/',
+            href: '/docs/api-reference',
           },
         ],
       },

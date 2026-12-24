@@ -89,7 +89,13 @@ export function useTopNavLinks(): TopNavLink[] {
   // Docs (supports external links)
   if (modules?.docs !== false) {
     if (docsLink) {
-      links.push({ title: t('Docs'), href: docsLink, external: true })
+      // A configured value may be an absolute URL or a same-site path; treating
+      // every override as external opened internal docs in a new tab.
+      links.push({
+        title: t('Docs'),
+        href: docsLink,
+        external: /^https?:\/\//i.test(docsLink),
+      })
     } else {
       links.push({ title: t('Docs'), href: '/docs' })
     }

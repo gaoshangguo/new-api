@@ -48,8 +48,11 @@ const MoreIcon = () => (
 export function Hero(props: HeroProps) {
   const { t } = useTranslation()
   const { status } = useStatus()
-  const docsUrl =
-    (status?.docs_link as string | undefined) || 'https://docs.newapi.pro'
+  // The Docs button must default to this site's own documentation. A hardcoded
+  // fallback pointed at the upstream project's docs site, which documents a
+  // different deployment; an administrator can still set any absolute URL via
+  // System Settings → Docs link.
+  const docsUrl = (status?.docs_link as string | undefined) || '/docs'
 
   const renderDocsButton = () => {
     const isExternal = docsUrl.startsWith('http')
