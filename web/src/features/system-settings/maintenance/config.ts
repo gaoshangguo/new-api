@@ -55,7 +55,11 @@ export const HEADER_NAV_DEFAULT: HeaderNavModulesConfig = {
 
 export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {
   chat: {
-    enabled: true,
+    // The chat workspace (Playground + Chat) ships hidden: this deployment is
+    // operated from the console, and the two entries duplicated the model page
+    // instead of supporting operator workflow. Re-enable the whole area here to
+    // bring both entries back for everyone.
+    enabled: false,
     playground: true,
     chat: true,
   },

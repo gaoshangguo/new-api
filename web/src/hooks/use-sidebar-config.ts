@@ -34,11 +34,17 @@ type SidebarModulesAdminConfig = Record<string, SidebarSectionConfig>
 type SidebarModulesUserConfig = SidebarModulesAdminConfig | null
 
 /**
- * Default sidebar modules configuration
+ * Default sidebar modules configuration.
+ *
+ * The chat workspace (Playground + Chat sessions) is hidden by default: this
+ * deployment serves operators working in the console, and the two chat entries
+ * duplicated the model page rather than supporting their workflow. An
+ * administrator can re-enable the whole area from System Settings → Sidebar
+ * modules; the per-user preferences stay subordinate to that switch.
  */
 const DEFAULT_SIDEBAR_MODULES: SidebarModulesAdminConfig = {
   chat: {
-    enabled: true,
+    enabled: false,
     playground: true,
     chat: true,
   },
