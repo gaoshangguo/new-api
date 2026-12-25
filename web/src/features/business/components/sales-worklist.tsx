@@ -185,6 +185,7 @@ export function SalesWorklist() {
             type='button'
             variant='outline'
             size='sm'
+            disabled={selectedCustomerId === null}
             onClick={() => setExportReport('ledger')}
           >
             {t('Export ledger')}
@@ -193,6 +194,7 @@ export function SalesWorklist() {
             type='button'
             variant='outline'
             size='sm'
+            disabled={selectedCustomerId === null}
             onClick={() => setExportReport('consumption')}
           >
             {t('Export consumption')}

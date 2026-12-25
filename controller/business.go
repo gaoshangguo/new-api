@@ -1012,11 +1012,14 @@ func writeBusinessConsumptionCSV(c *gin.Context, records []*model.BusinessConsum
 	writer := csv.NewWriter(c.Writer)
 	defer writer.Flush()
 	_ = writer.Write([]string{
-		"id", "company_id", "user_id", "project_id", "token_id", "request_id", "quota", "channel_id", "model_name", "created_at",
+		"id", "company_id", "user_id", "project_id", "token_id", "request_id", "quota", "voucher_quota", "paid_quota", "channel_id", "model_name", "created_at",
 	})
 	for _, record := range records {
+		// voucher_quota/paid_quota are the settlement truth: quota alone cannot be
+		// reconciled against the statement, because the voucher-covered part is
+		// never billed to the customer.
 		_ = writer.Write([]string{
-			strconv.Itoa(record.Id), strconv.Itoa(record.CompanyId), strconv.Itoa(record.UserId), strconv.Itoa(record.ProjectId), strconv.Itoa(record.TokenId), csvSafeValue(record.RequestId), strconv.Itoa(record.Quota), strconv.Itoa(record.ChannelId), csvSafeValue(record.ModelName), strconv.FormatInt(record.CreatedAt, 10),
+			strconv.Itoa(record.Id), strconv.Itoa(record.CompanyId), strconv.Itoa(record.UserId), strconv.Itoa(record.ProjectId), strconv.Itoa(record.TokenId), csvSafeValue(record.RequestId), strconv.Itoa(record.Quota), strconv.Itoa(record.VoucherQuota), strconv.Itoa(record.PaidQuota), strconv.Itoa(record.ChannelId), csvSafeValue(record.ModelName), strconv.FormatInt(record.CreatedAt, 10),
 		})
 	}
 }

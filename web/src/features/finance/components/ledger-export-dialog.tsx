@@ -44,6 +44,7 @@ import {
   type BalanceLedgerExportFilters,
 } from '../api'
 import { LEDGER_ENTRY_TYPES } from '../lib/ledger-entry-types'
+import { readExportedCSVRowCount } from '../lib/csv-export'
 
 type LedgerExportDialogProps = {
   open: boolean
@@ -88,32 +89,6 @@ function optionalUnixTime(value: string): number | undefined {
   if (!value) return undefined
   const timestamp = new Date(value).getTime()
   return Number.isFinite(timestamp) ? Math.floor(timestamp / 1000) : undefined
-}
-
-// Counts data rows by walking record terminators outside quoted fields: a CSV
-// field may itself contain a newline (the note/reason columns can), so a naive
-// line count would overstate the rows. The header row is excluded.
-async function countCSVRows(blob: Blob): Promise<number> {
-  const text = await blob.text()
-  if (text === '') return 0
-  const content = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
-  let records = 0
-  let inQuotes = false
-  for (let index = 0; index < content.length; index += 1) {
-    const char = content[index]
-    if (char === '"') {
-      // A doubled quote inside a quoted field is an escaped literal quote.
-      if (inQuotes && content[index + 1] === '"') {
-        index += 1
-      } else {
-        inQuotes = !inQuotes
-      }
-      continue
-    }
-    if (char === '\n' && !inQuotes) records += 1
-  }
-  if (!content.endsWith('\n')) records += 1
-  return Math.max(records - 1, 0)
 }
 
 export function LedgerExportDialog(props: LedgerExportDialogProps) {
@@ -184,6 +159,10 @@ export function LedgerExportDialog(props: LedgerExportDialogProps) {
           ? await exportBusinessConsumptions(payload)
           : await exportBalanceLedgers(payload)
       }
+      // Validate the payload before saving it: a rejected export answers with
+      // HTTP 200 + JSON, so downloading first would hand the user a "ledger" file
+      // that actually contains an error message.
+      const rowCount = await readExportedCSVRowCount(blob)
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement('a')
       anchor.href = url
@@ -197,13 +176,10 @@ export function LedgerExportDialog(props: LedgerExportDialogProps) {
       // A header-only file looks identical to a successful export, so a user
       // cannot tell whether the filters excluded everything or the feature is
       // broken. Report the row count instead of downloading silently.
-      const rowCount = await countCSVRows(blob)
       if (rowCount === 0) {
         toast.warning(t('No records match these filters.'))
       } else {
-        toast.success(
-          t('Exported {{count}} records.', { count: rowCount })
-        )
+        toast.success(t('Exported {{count}} records.', { count: rowCount }))
       }
       handleOpenChange(false)
     } catch (error) {
