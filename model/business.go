@@ -532,13 +532,28 @@ type WalletCreditLedgerParams struct {
 // (reference_type, reference_id) is unique on the ledger, so a retried payment
 // callback that replays the credit cannot double-post the same entry.
 func recordWalletCreditLedgerInTx(tx *gorm.DB, params WalletCreditLedgerParams) error {
-	if params.UserId <= 0 || params.Quota <= 0 || params.ReferenceType == "" || params.ReferenceId <= 0 {
+	if params.Quota <= 0 {
+		return nil
+	}
+	if params.UserId <= 0 || params.ReferenceType == "" || params.ReferenceId <= 0 {
+		// The wallet credit already happened; a missing reference means the caller
+		// cannot be reconciled, so it must be visible in logs instead of silently
+		// dropping the ledger row.
+		common.SysError(fmt.Sprintf(
+			"skipped wallet credit ledger entry without a reference (userId=%d, referenceType=%q, referenceId=%d, quota=%d)",
+			params.UserId, params.ReferenceType, params.ReferenceId, params.Quota))
 		return nil
 	}
 	var user User
 	if err := tx.Select("id", "quota", "frozen_quota").First(&user, params.UserId).Error; err != nil {
 		return err
 	}
+	// The snapshot is the balance of record, i.e. the committed users.quota, which
+	// is the same source the opening-balance and manual-adjustment ledgers use.
+	// It deliberately does not fold in the batch updater's write-behind buffer:
+	// that buffer is not part of the balance of record, and reading it separately
+	// from the row would let a concurrent flush make the two disagree.
+	balanceAfter := user.Quota
 	// A company reuses its owner's wallet, so the ledger row attributes the
 	// credit to that enterprise when one exists. A personal account has none.
 	var company Company
@@ -560,8 +575,8 @@ func recordWalletCreditLedgerInTx(tx *gorm.DB, params WalletCreditLedgerParams) 
 		Amount:                   params.Quota,
 		FundingSource:            params.FundingSource,
 		BalanceSnapshotAvailable: true,
-		BalanceBefore:            user.Quota - params.Quota,
-		BalanceAfter:             user.Quota,
+		BalanceBefore:            balanceAfter - params.Quota,
+		BalanceAfter:             balanceAfter,
 		FrozenBefore:             user.FrozenQuota,
 		FrozenAfter:              user.FrozenQuota,
 		EntryType:                entryType,

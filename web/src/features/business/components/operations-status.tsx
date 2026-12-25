@@ -29,6 +29,7 @@ import {
 } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatNumber, formatQuota } from '@/lib/format'
+import { ledgerEntryLabelKey } from '@/features/finance/lib/ledger-entry-types'
 
 import {
   getBusinessAnnouncements,
@@ -274,7 +275,7 @@ export function OperationsStatus(props: OperationsStatusProps) {
               <div className='space-y-2'>
                 {adjustmentsQuery.data.map((entry) => (
                   <div key={entry.id} className='grid gap-1 rounded-lg border px-3 py-2 text-sm sm:grid-cols-[1fr_auto_auto]'>
-                    <span className='truncate'>{entry.entry_type}</span>
+                    <span className='truncate'>{t(ledgerEntryLabelKey(entry.entry_type))}</span>
                     <span className='text-muted-foreground'>{entry.status}</span>
                     <span className='text-muted-foreground'>{formatQuota(entry.amount)}</span>
                   </div>
@@ -325,7 +326,7 @@ export function OperationsStatus(props: OperationsStatusProps) {
               <div className='space-y-2'>
                 {ledgerQuery.data.map((entry) => (
                   <div key={entry.id} className='grid gap-1 rounded-lg border px-3 py-2 text-sm sm:grid-cols-[1fr_auto]'>
-                    <span className='truncate'>{entry.entry_type}</span>
+                    <span className='truncate'>{t(ledgerEntryLabelKey(entry.entry_type))}</span>
                     <span className='text-muted-foreground'>{formatQuota(entry.amount)}</span>
                   </div>
                 ))}

@@ -63,6 +63,8 @@ redemption.expired: "该兑换码已过期"
 redemption.failed: "兑换失败，请稍后重试"
 redemption.not_provided: "未提供兑换码"
 redemption.expire_time_invalid: "过期时间不能早于当前时间"
+redemption.quota_invalid: "兑换码额度必须大于 0"
+redemption.quota_exceeds_limit: "兑换码额度超出平台支持的余额上限"
 
 # User messages
 user.password_login_disabled: "管理员关闭了密码登录"

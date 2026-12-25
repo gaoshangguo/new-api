@@ -85,6 +85,17 @@ func AddRedemption(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgRedemptionCountMax)
 		return
 	}
+	// The redeem path rejects a non-positive or over-limit quota, but storing one
+	// must fail here instead: otherwise an operator hands out codes that can
+	// never be redeemed and only learns about it from a customer.
+	if redemption.Quota <= 0 {
+		common.ApiErrorI18n(c, i18n.MsgRedemptionQuotaInvalid)
+		return
+	}
+	if redemption.Quota >= common.MaxQuota {
+		common.ApiErrorI18n(c, i18n.MsgRedemptionQuotaExceedsLimit)
+		return
+	}
 	if valid, msg := validateExpiredTime(c, redemption.ExpiredTime); !valid {
 		c.JSON(http.StatusOK, gin.H{"success": false, "message": msg})
 		return
@@ -155,6 +166,16 @@ func UpdateRedemption(c *gin.Context) {
 	if statusOnly == "" {
 		if valid, msg := validateExpiredTime(c, redemption.ExpiredTime); !valid {
 			c.JSON(http.StatusOK, gin.H{"success": false, "message": msg})
+			return
+		}
+		// Editing an unused code changes what a customer will receive, so the same
+		// bounds as creation apply here.
+		if redemption.Quota <= 0 {
+			common.ApiErrorI18n(c, i18n.MsgRedemptionQuotaInvalid)
+			return
+		}
+		if redemption.Quota >= common.MaxQuota {
+			common.ApiErrorI18n(c, i18n.MsgRedemptionQuotaExceedsLimit)
 			return
 		}
 		// If you add more fields, please also update redemption.Update()

@@ -62,6 +62,8 @@ redemption.expired: "This redemption code has expired"
 redemption.failed: "Redemption failed, please try again later"
 redemption.not_provided: "Redemption code not provided"
 redemption.expire_time_invalid: "Expiration time cannot be earlier than current time"
+redemption.quota_invalid: "Redemption quota must be greater than 0"
+redemption.quota_exceeds_limit: "Redemption quota exceeds the supported wallet limit"
 
 # User messages
 user.password_login_disabled: "Password login has been disabled by administrator"

@@ -153,6 +153,11 @@ func Redeem(key string, userId int) (quota int, err error) {
 		if err != nil {
 			return errors.New("无效的兑换码")
 		}
+		if redemption.Quota <= 0 {
+			// A non-positive code would debit the wallet while still flipping the
+			// code to "used": refuse before any state changes.
+			return errors.New("兑换码额度无效")
+		}
 		if redemption.Status != common.RedemptionCodeStatusEnabled {
 			return errors.New("该兑换码已被使用")
 		}
@@ -175,8 +180,22 @@ func Redeem(key string, userId int) (quota int, err error) {
 		if result.RowsAffected == 0 {
 			return errors.New("该兑换码已被使用")
 		}
-		if err := tx.Model(&User{}).Where("id = ?", userId).Update("quota", gorm.Expr("quota + ?", redemption.Quota)).Error; err != nil {
+		// A redemption is a wallet credit like a payment, so it must obey the same
+		// int32 ceiling. A bare `quota + ?` would wrap: a code worth MaxInt32 on a
+		// non-empty wallet turns into a negative balance, i.e. a credit becomes a
+		// charge and the appended ledger row claims a balance that never existed.
+		maxCurrentQuota, err := topUpQuotaMaxCurrent(redemption.Quota)
+		if err != nil {
 			return err
+		}
+		credit := tx.Model(&User{}).
+			Where("id = ? AND quota <= ?", userId, maxCurrentQuota).
+			Update("quota", gorm.Expr("quota + ?", redemption.Quota))
+		if credit.Error != nil {
+			return credit.Error
+		}
+		if credit.RowsAffected != 1 {
+			return ErrTopUpQuotaLimitExceeded
 		}
 		// The financial-details ledger reads BalanceLedger, so a paid credit that
 		// only touched users.quota never appeared there. Record it in the same
@@ -189,7 +208,9 @@ func Redeem(key string, userId int) (quota int, err error) {
 			ReferenceId:   redemption.Id,
 			FundingSource: WalletCreditSourceRedemptionCode,
 			Reason:        fmt.Sprintf("兑换码充值：%s", redemption.Name),
-			Note:          fmt.Sprintf("redemption code id %d", redemption.Id),
+			// The code itself is a bearer secret: it never reaches the ledger, which
+			// the customer and assigned sales users can read and export.
+			Note: fmt.Sprintf("redemption code id %d", redemption.Id),
 		})
 	})
 	if err != nil {

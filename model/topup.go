@@ -125,7 +125,10 @@ func creditTopUpQuota(tx *gorm.DB, topUp *TopUp, creditedQuota int, updates map[
 		ReferenceId:   topUp.Id,
 		FundingSource: WalletCreditSourcePayment,
 		Reason:        "在线充值",
-		Note:          fmt.Sprintf("order %s (%s)", topUp.TradeNo, topUp.PaymentMethod),
+		// The provider trade number stays out of the ledger: this row is visible to
+		// the customer and to assigned sales exports, and the internal order id is
+		// already the reference used for reconciliation.
+		Note: fmt.Sprintf("topup order %d (%s)", topUp.Id, topUp.PaymentMethod),
 	})
 }
 

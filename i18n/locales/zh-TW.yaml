@@ -63,6 +63,8 @@ redemption.expired: "該兌換碼已過期"
 redemption.failed: "兌換失敗，請稍後重試"
 redemption.not_provided: "未提供兌換碼"
 redemption.expire_time_invalid: "過期時間不能早於當前時間"
+redemption.quota_invalid: "兌換碼額度必須大於 0"
+redemption.quota_exceeds_limit: "兌換碼額度超出平台支援的餘額上限"
 
 # User messages
 user.password_login_disabled: "管理員關閉了密碼登錄"

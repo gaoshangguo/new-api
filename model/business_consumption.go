@@ -143,7 +143,7 @@ func GetCompanyUsageSummary(companyID int) (*CompanyUsageSummary, error) {
 	if err := DB.Model(&BusinessConsumption{}).Where("company_id = ? AND created_at >= ?", companyID, thirtyDaysAgo).Select("COALESCE(SUM(quota), 0) AS last_30_days_quota, COUNT(*) AS last_30_days_calls").Scan(summary).Error; err != nil {
 		return nil, err
 	}
-	if err := DB.Model(&BalanceLedger{}).Where("company_id = ? AND created_at >= ? AND entry_type IN ?", companyID, thirtyDaysAgo, []string{LedgerEntryManualCredit, LedgerEntryCompensation}).Select("COALESCE(SUM(amount), 0)").Scan(&summary.Last30DaysCredit).Error; err != nil {
+	if err := DB.Model(&BalanceLedger{}).Where("company_id = ? AND created_at >= ? AND entry_type IN ?", companyID, thirtyDaysAgo, []string{LedgerEntryTopUp, LedgerEntryManualCredit, LedgerEntryCompensation}).Select("COALESCE(SUM(amount), 0)").Scan(&summary.Last30DaysCredit).Error; err != nil {
 		return nil, err
 	}
 	if err := DB.Model(&BusinessProject{}).Where("company_id = ? AND created_at >= ?", companyID, thirtyDaysAgo).Count(&summary.NewProjects30Days).Error; err != nil {

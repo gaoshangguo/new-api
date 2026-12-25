@@ -92,3 +92,48 @@ func TestTopUpLedgerEntryIsAttributedToTheOwnerCompany(t *testing.T) {
 	require.NoError(t, DB.Where("user_id = ?", user.Id).First(&ledger).Error)
 	assert.Equal(t, company.Id, ledger.CompanyId)
 }
+
+// A redemption code is a wallet credit, so it has to respect the same int32
+// ceiling as a payment. A bare `quota + ?` would wrap and turn a credit into a
+// charge.
+func TestRedeemRejectsWalletOverflow(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&Redemption{}))
+	user := insertUserForPaymentGuardTest(t, 506, 1000)
+	code := &Redemption{
+		UserId: user.Id, Key: "ledger-redeem-overflow-0001",
+		Status: common.RedemptionCodeStatusEnabled, Name: "overflow", Quota: common.MaxQuota,
+	}
+	require.NoError(t, DB.Create(code).Error)
+
+	_, err := Redeem(code.Key, user.Id)
+	require.Error(t, err)
+
+	assert.Equal(t, 1000, getUserQuotaForPaymentGuardTest(t, user.Id), "wallet must not wrap around")
+	var reloaded Redemption
+	require.NoError(t, DB.First(&reloaded, code.Id).Error)
+	assert.Equal(t, common.RedemptionCodeStatusEnabled, reloaded.Status, "a refused credit must not consume the code")
+	var ledgerCount int64
+	require.NoError(t, DB.Model(&BalanceLedger{}).Where("reference_type = ?", "redemption").Count(&ledgerCount).Error)
+	assert.Zero(t, ledgerCount)
+}
+
+// A code worth nothing or less must never debit the wallet while still being
+// marked used.
+func TestRedeemRejectsNonPositiveCodeQuota(t *testing.T) {
+	truncateTables(t)
+	require.NoError(t, DB.AutoMigrate(&Redemption{}))
+	user := insertUserForPaymentGuardTest(t, 507, 4000)
+	code := &Redemption{
+		UserId: user.Id, Key: "ledger-redeem-negative-0001",
+		Status: common.RedemptionCodeStatusEnabled, Name: "negative", Quota: -2500,
+	}
+	require.NoError(t, DB.Create(code).Error)
+
+	_, err := Redeem(code.Key, user.Id)
+	require.Error(t, err)
+	assert.Equal(t, 4000, getUserQuotaForPaymentGuardTest(t, user.Id))
+	var reloaded Redemption
+	require.NoError(t, DB.First(&reloaded, code.Id).Error)
+	assert.Equal(t, common.RedemptionCodeStatusEnabled, reloaded.Status)
+}

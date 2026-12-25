@@ -72,6 +72,8 @@ const (
 	MsgRedemptionFailed            = "redemption.failed"
 	MsgRedemptionNotProvided       = "redemption.not_provided"
 	MsgRedemptionExpireTimeInvalid = "redemption.expire_time_invalid"
+	MsgRedemptionQuotaInvalid      = "redemption.quota_invalid"
+	MsgRedemptionQuotaExceedsLimit = "redemption.quota_exceeds_limit"
 )
 
 // User related messages
