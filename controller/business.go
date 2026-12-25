@@ -987,6 +987,9 @@ func writeBalanceLedgerCSV(c *gin.Context, ledgers []*model.BalanceLedger) {
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename=balance-ledger.csv")
 	c.Status(http.StatusOK)
+	// The reason/note columns carry Chinese text; without a BOM Excel decodes them
+	// as the local ANSI codepage and shows mojibake, which reads as a broken export.
+	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
 	writer := csv.NewWriter(c.Writer)
 	defer writer.Flush()
 	_ = writer.Write([]string{
@@ -1003,6 +1006,9 @@ func writeBusinessConsumptionCSV(c *gin.Context, records []*model.BusinessConsum
 	c.Header("Content-Type", "text/csv; charset=utf-8")
 	c.Header("Content-Disposition", "attachment; filename=business-consumption.csv")
 	c.Status(http.StatusOK)
+	// Same reason as the ledger export: model names may be non-ASCII and Excel
+	// needs the BOM to pick UTF-8.
+	_, _ = c.Writer.Write([]byte{0xEF, 0xBB, 0xBF})
 	writer := csv.NewWriter(c.Writer)
 	defer writer.Flush()
 	_ = writer.Write([]string{

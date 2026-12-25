@@ -322,6 +322,13 @@ func migrateDB() error {
 	if err := backfillBusinessConsumptionPaidQuota(); err != nil {
 		return err
 	}
+	// Wallet credits recorded before the owner's enterprise existed keep
+	// company_id = 0, which hides them from every company-scoped view (business
+	// workbench export, statements, sales exports). Attribute them once here so
+	// the append-only ledger is not rewritten at every startup.
+	if err := backfillBalanceLedgerCompany(); err != nil {
+		return err
+	}
 	if err := InitializeUserAuthVersions(); err != nil {
 		return err
 	}

@@ -745,6 +745,16 @@ func createCompanyInTx(tx *gorm.DB, company *Company, actor BusinessActor) error
 	if err := tx.Create(company).Error; err != nil {
 		return err
 	}
+	// A customer may top up before their enterprise exists, so the earlier credit
+	// rows carry company_id = 0. Adopt them here, inside the same transaction, so
+	// the company ledger, the statements and the workbench export show the credit
+	// that already funded this wallet. The append-only hook is bypassed because
+	// only the attribution column changes, never an amount or a snapshot.
+	if err := tx.Session(&gorm.Session{SkipHooks: true}).Model(&BalanceLedger{}).
+		Where("user_id = ? AND company_id = 0", company.OwnerUserId).
+		Update("company_id", company.Id).Error; err != nil {
+		return err
+	}
 	return createBusinessAuditEvent(tx, actor, "company.create", "company", company.Id, "", nil, company)
 }
 

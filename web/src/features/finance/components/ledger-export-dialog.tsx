@@ -52,6 +52,9 @@ type LedgerExportDialogProps = {
   // P0-20：销售视角导出时传入归属客户公司 ID，走销售限定端点；
   // 不传则为平台级财务导出（需 BusinessLedgerRead 权限）。
   companyId?: number
+  // The exported file is scoped to one customer, so the dialog has to say which
+  // one: otherwise an empty result is indistinguishable from a wrong selection.
+  companyName?: string
 }
 
 type LedgerExportForm = {
@@ -85,6 +88,32 @@ function optionalUnixTime(value: string): number | undefined {
   if (!value) return undefined
   const timestamp = new Date(value).getTime()
   return Number.isFinite(timestamp) ? Math.floor(timestamp / 1000) : undefined
+}
+
+// Counts data rows by walking record terminators outside quoted fields: a CSV
+// field may itself contain a newline (the note/reason columns can), so a naive
+// line count would overstate the rows. The header row is excluded.
+async function countCSVRows(blob: Blob): Promise<number> {
+  const text = await blob.text()
+  if (text === '') return 0
+  const content = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text
+  let records = 0
+  let inQuotes = false
+  for (let index = 0; index < content.length; index += 1) {
+    const char = content[index]
+    if (char === '"') {
+      // A doubled quote inside a quoted field is an escaped literal quote.
+      if (inQuotes && content[index + 1] === '"') {
+        index += 1
+      } else {
+        inQuotes = !inQuotes
+      }
+      continue
+    }
+    if (char === '\n' && !inQuotes) records += 1
+  }
+  if (!content.endsWith('\n')) records += 1
+  return Math.max(records - 1, 0)
 }
 
 export function LedgerExportDialog(props: LedgerExportDialogProps) {
@@ -165,6 +194,17 @@ export function LedgerExportDialog(props: LedgerExportDialogProps) {
       anchor.click()
       anchor.remove()
       URL.revokeObjectURL(url)
+      // A header-only file looks identical to a successful export, so a user
+      // cannot tell whether the filters excluded everything or the feature is
+      // broken. Report the row count instead of downloading silently.
+      const rowCount = await countCSVRows(blob)
+      if (rowCount === 0) {
+        toast.warning(t('No records match these filters.'))
+      } else {
+        toast.success(
+          t('Exported {{count}} records.', { count: rowCount })
+        )
+      }
       handleOpenChange(false)
     } catch (error) {
       toast.error(
@@ -204,6 +244,11 @@ export function LedgerExportDialog(props: LedgerExportDialogProps) {
       }
     >
       <div className='grid gap-4 sm:grid-cols-2'>
+        {isCompanyScoped && props.companyName ? (
+          <div className='bg-muted/40 text-muted-foreground rounded-md px-3 py-2 text-xs sm:col-span-2'>
+            {t('Exported for customer: {{name}}', { name: props.companyName })}
+          </div>
+        ) : null}
         {!isCompanyScoped ? (
           <>
             <div className='grid gap-2'>

@@ -24,7 +24,7 @@ func setupSelfCompanyTest(t *testing.T) *gorm.DB {
 	previousRedis := common.RedisEnabled
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&model.Company{}, &model.CompanyMember{}, &model.BusinessAuditEvent{}, &model.Log{}, &model.User{}))
+	require.NoError(t, db.AutoMigrate(&model.Company{}, &model.CompanyMember{}, &model.BusinessAuditEvent{}, &model.BalanceLedger{}, &model.Log{}, &model.User{}))
 	model.DB = db
 	model.LOG_DB = db
 	common.RedisEnabled = false

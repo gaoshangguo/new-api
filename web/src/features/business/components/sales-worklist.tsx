@@ -382,6 +382,10 @@ export function SalesWorklist() {
           }}
           report={exportReport}
           companyId={selectedCustomerId ?? undefined}
+          companyName={
+            customerItems.find((customer) => customer.id === selectedCustomerId)
+              ?.name
+          }
         />
       ) : null}
       {selectedCustomerId != null && (

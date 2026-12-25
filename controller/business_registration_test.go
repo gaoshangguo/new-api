@@ -26,6 +26,7 @@ func setupRegistrationCompanyTest(t *testing.T) *gorm.DB {
 		&model.CompanyMember{},
 		&model.CustomerAssignment{},
 		&model.BusinessAuditEvent{},
+		&model.BalanceLedger{},
 		&model.CasbinRule{},
 	))
 	model.DB = db
