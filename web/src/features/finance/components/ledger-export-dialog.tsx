@@ -43,6 +43,7 @@ import {
   getSalesCustomerExportModelOptions,
   type BalanceLedgerExportFilters,
 } from '../api'
+import { LEDGER_ENTRY_TYPES } from '../lib/ledger-entry-types'
 
 type LedgerExportDialogProps = {
   open: boolean
@@ -74,20 +75,6 @@ const DEFAULT_FILTERS: LedgerExportForm = {
 }
 
 const ENTRY_TYPE_ALL = '__all__'
-
-// Balance ledger entry types are a fixed business vocabulary (see
-// model/business.go LedgerEntry* constants), so they render as a selectable
-// list instead of free text.
-const LEDGER_ENTRY_TYPES = [
-  { value: 'manual_credit', labelKey: 'Manual credit' },
-  { value: 'manual_debit', labelKey: 'Manual debit' },
-  { value: 'compensation', labelKey: 'Compensation' },
-  { value: 'freeze', labelKey: 'Freeze' },
-  { value: 'unfreeze', labelKey: 'Unfreeze' },
-  { value: 'opening_balance', labelKey: 'Opening balance' },
-  { value: 'consumption', labelKey: 'Consumption' },
-  { value: 'consumption_refund', labelKey: 'Consumption refund' },
-]
 
 function optionalPositiveInt(value: string): number | undefined {
   const parsed = Number(value)

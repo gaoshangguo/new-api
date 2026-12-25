@@ -12,6 +12,7 @@ import (
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Company profile limits mirror the column sizes declared on Company. They are
@@ -145,6 +146,17 @@ const (
 	LedgerEntryOpening           = "opening_balance"
 	LedgerEntryConsumption       = "consumption"
 	LedgerEntryConsumptionRefund = "consumption_refund"
+	// LedgerEntryTopUp is a wallet credit the customer paid for: an online
+	// payment order or a redemption code.
+	LedgerEntryTopUp = "topup"
+)
+
+// walletCreditSource names the funding channel of a paid credit so a statement
+// reader can tell an online payment from a redemption code without parsing the
+// reason text.
+const (
+	WalletCreditSourcePayment        = "payment"
+	WalletCreditSourceRedemptionCode = "redemption_code"
 )
 
 var (
@@ -493,6 +505,72 @@ func reversalEntryType(entryType string) (string, error) {
 	default:
 		return "", errors.New("unsupported ledger entry type for reversal")
 	}
+}
+
+// WalletCreditLedgerParams describes a paid wallet credit (online payment order
+// or redemption code) that must appear in the customer's balance ledger.
+type WalletCreditLedgerParams struct {
+	UserId        int
+	Quota         int
+	EntryType     string
+	ReferenceType string
+	ReferenceId   int
+	FundingSource string
+	Reason        string
+	Note          string
+}
+
+// recordWalletCreditLedgerInTx appends the ledger row for a wallet credit that
+// was already applied to the user's balance inside tx.
+//
+// The financial-details page reads BalanceLedger, so a payment that only
+// incremented users.quota stayed invisible there: the customer saw an empty
+// ledger, and a top-up could not be reconciled against its consumption. The
+// row carries a real before/after snapshot because a wallet credit always does
+// change the available balance.
+//
+// (reference_type, reference_id) is unique on the ledger, so a retried payment
+// callback that replays the credit cannot double-post the same entry.
+func recordWalletCreditLedgerInTx(tx *gorm.DB, params WalletCreditLedgerParams) error {
+	if params.UserId <= 0 || params.Quota <= 0 || params.ReferenceType == "" || params.ReferenceId <= 0 {
+		return nil
+	}
+	var user User
+	if err := tx.Select("id", "quota", "frozen_quota").First(&user, params.UserId).Error; err != nil {
+		return err
+	}
+	// A company reuses its owner's wallet, so the ledger row attributes the
+	// credit to that enterprise when one exists. A personal account has none.
+	var company Company
+	companyID := 0
+	err := tx.Select("id").Where("owner_user_id = ?", params.UserId).Order("id asc").First(&company).Error
+	switch {
+	case err == nil:
+		companyID = company.Id
+	case !errors.Is(err, gorm.ErrRecordNotFound):
+		return err
+	}
+	entryType := params.EntryType
+	if entryType == "" {
+		entryType = LedgerEntryTopUp
+	}
+	result := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&BalanceLedger{
+		CompanyId:                companyID,
+		UserId:                   params.UserId,
+		Amount:                   params.Quota,
+		FundingSource:            params.FundingSource,
+		BalanceSnapshotAvailable: true,
+		BalanceBefore:            user.Quota - params.Quota,
+		BalanceAfter:             user.Quota,
+		FrozenBefore:             user.FrozenQuota,
+		FrozenAfter:              user.FrozenQuota,
+		EntryType:                entryType,
+		ReferenceType:            params.ReferenceType,
+		ReferenceId:              params.ReferenceId,
+		Reason:                   params.Reason,
+		Note:                     params.Note,
+	}).Error
+	return result
 }
 
 // appendBusinessConsumptionLedgerInTx writes the immutable usage association

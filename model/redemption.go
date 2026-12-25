@@ -175,7 +175,22 @@ func Redeem(key string, userId int) (quota int, err error) {
 		if result.RowsAffected == 0 {
 			return errors.New("该兑换码已被使用")
 		}
-		return tx.Model(&User{}).Where("id = ?", userId).Update("quota", gorm.Expr("quota + ?", redemption.Quota)).Error
+		if err := tx.Model(&User{}).Where("id = ?", userId).Update("quota", gorm.Expr("quota + ?", redemption.Quota)).Error; err != nil {
+			return err
+		}
+		// The financial-details ledger reads BalanceLedger, so a paid credit that
+		// only touched users.quota never appeared there. Record it in the same
+		// transaction: the redemption id makes a replay idempotent.
+		return recordWalletCreditLedgerInTx(tx, WalletCreditLedgerParams{
+			UserId:        userId,
+			Quota:         redemption.Quota,
+			EntryType:     LedgerEntryTopUp,
+			ReferenceType: "redemption",
+			ReferenceId:   redemption.Id,
+			FundingSource: WalletCreditSourceRedemptionCode,
+			Reason:        fmt.Sprintf("兑换码充值：%s", redemption.Name),
+			Note:          fmt.Sprintf("redemption code id %d", redemption.Id),
+		})
 	})
 	if err != nil {
 		common.SysError("redemption failed: " + err.Error())
