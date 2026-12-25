@@ -409,7 +409,7 @@ func TestCompanyOwnerCannotChangeThroughProfileUpdate(t *testing.T) {
 	update := *company
 	update.OwnerUserId = newOwner.Id
 	update.ContactName = "Updated contact"
-	err := UpdateCompany(&update, entryActor)
+	err := UpdateCompany(&update, nil, entryActor)
 	require.ErrorContains(t, err, "owner cannot be changed")
 
 	var persisted Company
@@ -505,8 +505,8 @@ func TestProjectUpdateRequiresAnAuditReason(t *testing.T) {
 	entryActor, _, _, _, project := setupBusinessFixture(t, 0)
 	update := *project
 	update.BudgetQuota = 100
-	require.ErrorContains(t, UpdateBusinessProject(&update, nil, "", entryActor), "reason")
-	require.NoError(t, UpdateBusinessProject(&update, nil, "raise approved project budget", entryActor))
+	require.ErrorContains(t, UpdateBusinessProject(&update, nil, nil, "", entryActor), "reason")
+	require.NoError(t, UpdateBusinessProject(&update, nil, nil, "raise approved project budget", entryActor))
 
 	var audit BusinessAuditEvent
 	require.NoError(t, DB.Where("action = ? AND resource_id = ?", "project.update", project.Id).First(&audit).Error)
@@ -630,10 +630,10 @@ func TestCompanyAndProjectRateLimitsPersistAfterUpdate(t *testing.T) {
 	entryActor, _, _, company, project := setupBusinessFixture(t, 0)
 
 	companyUpdate := *company
-	companyUpdate.RateLimitRPM = 75
-	companyUpdate.RateLimitTPM = 90000
-	companyUpdate.MaxConcurrentRequests = 8
-	require.NoError(t, UpdateCompany(&companyUpdate, entryActor))
+	rpm, tpm, concurrency := 75, int64(90000), 8
+	require.NoError(t, UpdateCompany(&companyUpdate, &CompanyAdminFields{
+		RateLimitFields: RateLimitFields{RPM: &rpm, TPM: &tpm, MaxConcurrentRequests: &concurrency},
+	}, entryActor))
 
 	var persistedCompany Company
 	require.NoError(t, DB.First(&persistedCompany, company.Id).Error)
@@ -641,11 +641,13 @@ func TestCompanyAndProjectRateLimitsPersistAfterUpdate(t *testing.T) {
 	assert.Equal(t, int64(90000), persistedCompany.RateLimitTPM)
 	assert.Equal(t, 8, persistedCompany.MaxConcurrentRequests)
 
+	// Platform controls are supplied explicitly: the console form that edits the
+	// profile does not carry them, so they must not be inferred from the struct.
 	projectUpdate := *project
-	projectUpdate.RateLimitRPM = 50
-	projectUpdate.RateLimitTPM = 70000
-	projectUpdate.MaxConcurrentRequests = 6
-	require.NoError(t, UpdateBusinessProject(&projectUpdate, nil, "Raise rate limits", entryActor))
+	projectRPM, projectTPM, projectConcurrency := 50, int64(70000), 6
+	require.NoError(t, UpdateBusinessProject(&projectUpdate, nil, &RateLimitFields{
+		RPM: &projectRPM, TPM: &projectTPM, MaxConcurrentRequests: &projectConcurrency,
+	}, "Raise rate limits", entryActor))
 
 	var persistedProject BusinessProject
 	require.NoError(t, DB.First(&persistedProject, project.Id).Error)

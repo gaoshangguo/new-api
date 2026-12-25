@@ -122,7 +122,7 @@ func TestUpdateBusinessProjectAcceptsOmittedCompanyAndOwner(t *testing.T) {
 		ModelLimits:     "[]",
 		ChannelLimits:   "[]",
 	}
-	require.NoError(t, UpdateBusinessProject(&partial, nil, "console edit", entryActor))
+	require.NoError(t, UpdateBusinessProject(&partial, nil, nil, "console edit", entryActor))
 
 	var reloaded BusinessProject
 	require.NoError(t, DB.First(&reloaded, project.Id).Error)
@@ -146,7 +146,7 @@ func TestUpdateBusinessProjectRejectsRealCompanyOrOwnerMove(t *testing.T) {
 		ModelLimits:   "[]",
 		ChannelLimits: "[]",
 	}
-	err := UpdateBusinessProject(&movedCompany, nil, "attempt move", entryActor)
+	err := UpdateBusinessProject(&movedCompany, nil, nil, "attempt move", entryActor)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "company cannot be changed")
 
@@ -158,7 +158,7 @@ func TestUpdateBusinessProjectRejectsRealCompanyOrOwnerMove(t *testing.T) {
 		ModelLimits:   "[]",
 		ChannelLimits: "[]",
 	}
-	err = UpdateBusinessProject(&movedOwner, nil, "attempt owner move", entryActor)
+	err = UpdateBusinessProject(&movedOwner, nil, nil, "attempt owner move", entryActor)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "owner cannot be changed")
 
@@ -178,7 +178,7 @@ func TestUpdateBusinessProjectKeepsStatusWhenOmitted(t *testing.T) {
 	partial := *project
 	partial.Status = 0
 	partial.Name = "renamed"
-	require.NoError(t, UpdateBusinessProject(&partial, nil, "rename only", entryActor))
+	require.NoError(t, UpdateBusinessProject(&partial, nil, nil, "rename only", entryActor))
 
 	var reloaded BusinessProject
 	require.NoError(t, DB.First(&reloaded, project.Id).Error)
@@ -189,7 +189,7 @@ func TestUpdateBusinessProjectKeepsStatusWhenOmitted(t *testing.T) {
 	disabled := *project
 	disabled.Name = "renamed"
 	disabledStatus := BusinessProjectStatusDisabled
-	require.NoError(t, UpdateBusinessProject(&disabled, &disabledStatus, "disable", entryActor))
+	require.NoError(t, UpdateBusinessProject(&disabled, &disabledStatus, nil, "disable", entryActor))
 	require.NoError(t, DB.First(&reloaded, project.Id).Error)
 	assert.Equal(t, BusinessProjectStatusDisabled, reloaded.Status)
 }

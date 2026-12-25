@@ -229,10 +229,6 @@ func CreateSelfCompany(c *gin.Context) {
 		common.ApiErrorMsg(c, "company name is required")
 		return
 	}
-	if len(company.Name) > 128 || len(company.CreditCode) > 64 || len(company.ContactPhone) > 32 {
-		common.ApiErrorMsg(c, "company name, credit code, or contact phone exceeds length limit")
-		return
-	}
 	ownedCount, err := model.CountBusinessCompaniesOwnedBy(company.OwnerUserId)
 	if err != nil {
 		common.ApiError(c, err)
@@ -242,12 +238,12 @@ func CreateSelfCompany(c *gin.Context) {
 		common.ApiErrorMsg(c, "you already own an enterprise profile")
 		return
 	}
-	// 自助开户仅允许保存主体资料；限流/并发等运营字段由平台侧配置，客户端不可自设。
+	// 自助开户仅允许保存主体资料；限流/并发等运营字段与平台侧 contacts 由平台维护，客户端不可自设。
 	company.RateLimitRPM = 0
 	company.RateLimitTPM = 0
 	company.MaxConcurrentRequests = 0
+	company.Contacts = ""
 	actor := businessAuditActor(c)
-	company.OwnerUserId = c.GetInt("id")
 	if err := model.CreateCompany(&company, actor); err != nil {
 		common.ApiError(c, err)
 		return
@@ -280,12 +276,9 @@ func UpdateSelfCompany(c *gin.Context) {
 	}
 	input.Id = id
 	input.OwnerUserId = existing.OwnerUserId // 不允许转移所有权
-	// 自助更新仅允许维护主体资料；限流/并发等运营字段保持平台侧配置不变。
-	input.RateLimitRPM = existing.RateLimitRPM
-	input.RateLimitTPM = existing.RateLimitTPM
-	input.MaxConcurrentRequests = existing.MaxConcurrentRequests
 	actor := businessAuditActor(c)
-	if err := model.UpdateCompany(&input, actor); err != nil {
+	// 自助更新仅允许维护主体资料：平台侧配置的限流/并发保持库中原值。
+	if err := model.UpdateCompany(&input, nil, actor); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -376,19 +369,40 @@ func ListCompanies(c *gin.Context) {
 	businessPageSuccess(c, companies, total)
 }
 
+// UpdateCompany edits an enterprise profile from the platform console.
+//
+// The console form only carries the commercial profile, so the platform
+// controls (rate limits and concurrency) are decoded into pointer fields that
+// shadow the plain Company fields: a body that omits them yields nil, which the
+// model reads as "keep the stored value". Without the shadowing a routine
+// profile edit would decode the absent fields as 0 and silently lift or clear
+// every limit the platform configured.
 func UpdateCompany(c *gin.Context) {
 	companyID, err := businessPathID(c, "id")
 	if err != nil {
 		common.ApiError(c, err)
 		return
 	}
-	var company model.Company
-	if err := c.ShouldBindJSON(&company); err != nil {
+	var input struct {
+		model.Company
+		RateLimitRPM          *int    `json:"rate_limit_rpm"`
+		RateLimitTPM          *int64  `json:"rate_limit_tpm"`
+		MaxConcurrentRequests *int    `json:"max_concurrent_requests"`
+		Contacts              *string `json:"contacts"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
 		common.ApiError(c, err)
 		return
 	}
+	company := input.Company
 	company.Id = companyID
-	if err := model.UpdateCompany(&company, businessAuditActor(c)); err != nil {
+	adminFields := &model.CompanyAdminFields{
+		RateLimitFields: model.RateLimitFields{
+			RPM: input.RateLimitRPM, TPM: input.RateLimitTPM, MaxConcurrentRequests: input.MaxConcurrentRequests,
+		},
+		Contacts: input.Contacts,
+	}
+	if err := model.UpdateCompany(&company, adminFields, businessAuditActor(c)); err != nil {
 		common.ApiError(c, err)
 		return
 	}
@@ -506,7 +520,10 @@ func UpdateBusinessProject(c *gin.Context) {
 		Reason string `json:"reason"`
 		// Status is a pointer so an omitted field keeps the stored value instead of
 		// decoding to 0 (disabled).
-		Status *int `json:"status"`
+		Status                *int   `json:"status"`
+		RateLimitRPM          *int   `json:"rate_limit_rpm"`
+		RateLimitTPM          *int64 `json:"rate_limit_tpm"`
+		MaxConcurrentRequests *int   `json:"max_concurrent_requests"`
 	}
 	if err := c.ShouldBindJSON(&input); err != nil {
 		common.ApiError(c, err)
@@ -514,7 +531,10 @@ func UpdateBusinessProject(c *gin.Context) {
 	}
 	project := input.BusinessProject
 	project.Id = projectID
-	if err := model.UpdateBusinessProject(&project, input.Status, input.Reason, businessAuditActor(c)); err != nil {
+	limits := &model.RateLimitFields{
+		RPM: input.RateLimitRPM, TPM: input.RateLimitTPM, MaxConcurrentRequests: input.MaxConcurrentRequests,
+	}
+	if err := model.UpdateBusinessProject(&project, input.Status, limits, input.Reason, businessAuditActor(c)); err != nil {
 		common.ApiError(c, err)
 		return
 	}

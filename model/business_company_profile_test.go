@@ -19,7 +19,13 @@ func TestUpdateCompanyProfileKeepsPlatformControls(t *testing.T) {
 	company.RateLimitTPM = 120000
 	company.MaxConcurrentRequests = 4
 	company.Contacts = `[{"name":"Platform contact","phone":"010-11110000"}]`
-	require.NoError(t, UpdateCompany(company, entryActor))
+	require.NoError(t, UpdateCompany(company, &CompanyAdminFields{
+		RateLimitFields: RateLimitFields{
+			RPM: &company.RateLimitRPM, TPM: &company.RateLimitTPM,
+			MaxConcurrentRequests: &company.MaxConcurrentRequests,
+		},
+		Contacts: &company.Contacts,
+	}, entryActor))
 
 	salesUpdate := Company{
 		Id:                    company.Id,

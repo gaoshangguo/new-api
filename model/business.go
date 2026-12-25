@@ -3,14 +3,130 @@ package model
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"gorm.io/gorm"
 )
+
+// Company profile limits mirror the column sizes declared on Company. They are
+// counted in runes because MySQL and PostgreSQL size VARCHAR in characters: a
+// byte-based limit would reject a legal CJK name that the schema stores intact.
+const (
+	companyNameMaxLength        = 128
+	companyCreditCodeMaxLength  = 64
+	companyContactNameMaxLength = 64
+	companyContactEmailMaxLen   = 128
+	companyContactPhoneMaxLen   = 32
+)
+
+// RateLimitFields are the rate limit and concurrency settings shared by an
+// enterprise and a project. No profile form renders them, so a body that omits
+// them must keep the stored value.
+//
+// Every field is a pointer: nil keeps the stored value and a supplied value
+// writes it. The split is required because 0 is a meaningful limit ("no limit"),
+// so a plain int cannot distinguish "omitted" from "set to 0" after JSON
+// decoding.
+type RateLimitFields struct {
+	RPM                   *int
+	TPM                   *int64
+	MaxConcurrentRequests *int
+}
+
+func (fields *RateLimitFields) validate(scope string) error {
+	if fields == nil {
+		return nil
+	}
+	if fields.RPM != nil && *fields.RPM < 0 {
+		return errors.New(scope + " rate limit rpm cannot be negative")
+	}
+	if fields.TPM != nil && *fields.TPM < 0 {
+		return errors.New(scope + " rate limit tpm cannot be negative")
+	}
+	if fields.MaxConcurrentRequests != nil && *fields.MaxConcurrentRequests < 0 {
+		return errors.New(scope + " concurrency limit cannot be negative")
+	}
+	return nil
+}
+
+// resolve returns the effective limits, falling back to the stored values for
+// every field the caller left unspecified.
+func (fields *RateLimitFields) resolve(rpm int, tpm int64, concurrency int) (int, int64, int) {
+	if fields == nil {
+		return rpm, tpm, concurrency
+	}
+	if fields.RPM != nil {
+		rpm = *fields.RPM
+	}
+	if fields.TPM != nil {
+		tpm = *fields.TPM
+	}
+	if fields.MaxConcurrentRequests != nil {
+		concurrency = *fields.MaxConcurrentRequests
+	}
+	return rpm, tpm, concurrency
+}
+
+// CompanyAdminFields are the enterprise settings that no profile form carries:
+// the rate limits, concurrency and the platform-side contacts blob. A profile
+// edit must never lift or clear them, so they are passed separately instead of
+// being read off the Company struct.
+type CompanyAdminFields struct {
+	RateLimitFields
+	Contacts *string
+}
+
+// normalizeCompanyProfile trims the free-text profile fields. Every writer goes
+// through it so a stray space cannot produce two visibly identical customers or
+// an email address that fails to parse only because of surrounding whitespace.
+func normalizeCompanyProfile(company *Company) {
+	company.Name = strings.TrimSpace(company.Name)
+	company.CreditCode = strings.TrimSpace(company.CreditCode)
+	company.ContactName = strings.TrimSpace(company.ContactName)
+	company.ContactEmail = strings.TrimSpace(company.ContactEmail)
+	company.ContactPhone = strings.TrimSpace(company.ContactPhone)
+	company.InvoiceRemark = strings.TrimSpace(company.InvoiceRemark)
+}
+
+// validateCompanyProfile bounds the enterprise profile to the column sizes so a
+// rejected value is reported as a validation error instead of surfacing as a
+// database truncation. Lengths are counted in runes to match how the schema
+// counts characters in MySQL and PostgreSQL.
+func validateCompanyProfile(company *Company) error {
+	if company.Name == "" {
+		return errors.New("company name is required")
+	}
+	if utf8.RuneCountInString(company.Name) > companyNameMaxLength {
+		return errors.New("company name exceeds the length limit")
+	}
+	if utf8.RuneCountInString(company.CreditCode) > companyCreditCodeMaxLength {
+		return errors.New("company credit code exceeds the length limit")
+	}
+	if utf8.RuneCountInString(company.ContactName) > companyContactNameMaxLength {
+		return errors.New("company contact name exceeds the length limit")
+	}
+	if utf8.RuneCountInString(company.ContactPhone) > companyContactPhoneMaxLen {
+		return errors.New("company contact phone exceeds the length limit")
+	}
+	if utf8.RuneCountInString(company.ContactEmail) > companyContactEmailMaxLen {
+		return errors.New("company contact email exceeds the length limit")
+	}
+	// A statement is attached to this address, so an unparsable address is
+	// rejected here rather than silently failing during delivery.
+	if company.ContactEmail != "" {
+		address, err := mail.ParseAddress(company.ContactEmail)
+		if err != nil || address.Address != company.ContactEmail {
+			return errors.New("company contact email is not a valid email address")
+		}
+	}
+	return nil
+}
 
 const (
 	BusinessProjectStatusDisabled = 0
@@ -450,9 +566,12 @@ func validateBusinessProject(project *BusinessProject) error {
 }
 
 func CreateCompany(company *Company, actor BusinessActor) error {
-	company.Name = strings.TrimSpace(company.Name)
-	if company.Name == "" || company.OwnerUserId <= 0 {
+	normalizeCompanyProfile(company)
+	if company.OwnerUserId <= 0 {
 		return errors.New("company name and owner are required")
+	}
+	if err := validateCompanyProfile(company); err != nil {
+		return err
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		return createCompanyInTx(tx, company, actor)
@@ -471,10 +590,13 @@ func CreateCompanyWithSalesAssignment(company *Company, salesUserID int, reason 
 // customer (company without its promised members or sales owner) would need
 // manual repair, so every step commits or rolls back together.
 func CreateCompanyWithRoster(company *Company, salesUserID int, assignmentReason string, memberUserIDs []int, actor BusinessActor) error {
-	company.Name = strings.TrimSpace(company.Name)
+	normalizeCompanyProfile(company)
 	assignmentReason = strings.TrimSpace(assignmentReason)
-	if company.Name == "" || company.OwnerUserId <= 0 {
+	if company.OwnerUserId <= 0 {
 		return errors.New("company name and owner are required")
+	}
+	if err := validateCompanyProfile(company); err != nil {
+		return err
 	}
 	if salesUserID > 0 && assignmentReason == "" {
 		return errors.New("customer assignment reason is required")
@@ -533,16 +655,41 @@ func createCompanyInTx(tx *gorm.DB, company *Company, actor BusinessActor) error
 	return createBusinessAuditEvent(tx, actor, "company.create", "company", company.Id, "", nil, company)
 }
 
-func UpdateCompany(company *Company, actor BusinessActor) error {
-	company.Name = strings.TrimSpace(company.Name)
-	if company.Id <= 0 || company.Name == "" {
-		return errors.New("company id and name are required")
+// UpdateCompany edits an enterprise profile.
+//
+// adminFields carries the settings that no profile form renders (rate limits,
+// concurrency, the contacts blob). They are passed separately so a routine
+// profile edit cannot lift or clear them, and each one is a pointer so an
+// omitted JSON field keeps the stored value instead of decoding to 0.
+func UpdateCompany(company *Company, adminFields *CompanyAdminFields, actor BusinessActor) error {
+	normalizeCompanyProfile(company)
+	if company.Id <= 0 {
+		return errors.New("company id is required")
+	}
+	if err := validateCompanyProfile(company); err != nil {
+		return err
+	}
+	// Read the embedded limits through an explicit nil check: promoting a method
+	// of an embedded struct through a nil outer pointer would dereference nil.
+	var limits *RateLimitFields
+	if adminFields != nil {
+		limits = &adminFields.RateLimitFields
+	}
+	if err := limits.validate("company"); err != nil {
+		return err
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		var previous Company
 		if err := lockForUpdate(tx).First(&previous, company.Id).Error; err != nil {
 			return err
 		}
+		contacts := previous.Contacts
+		if adminFields != nil && adminFields.Contacts != nil {
+			contacts = *adminFields.Contacts
+		}
+		company.RateLimitRPM, company.RateLimitTPM, company.MaxConcurrentRequests = limits.resolve(
+			previous.RateLimitRPM, previous.RateLimitTPM, previous.MaxConcurrentRequests)
+		company.Contacts = contacts
 		return saveCompanyProfileInTx(tx, company, previous, actor)
 	})
 }
@@ -553,25 +700,10 @@ func UpdateCompany(company *Company, actor BusinessActor) error {
 // this function only decides which fields the profile edit may touch.
 //
 // Rate limits stay under platform control: a sales user may fix a legal name,
-// credit code or contact but cannot lift a limit the platform configured.
+// credit code or contact but cannot lift a limit the platform configured, which
+// is why no admin fields are accepted here.
 func UpdateCompanyProfile(company *Company, actor BusinessActor) error {
-	company.Name = strings.TrimSpace(company.Name)
-	if company.Id <= 0 || company.Name == "" {
-		return errors.New("company id and name are required")
-	}
-	return DB.Transaction(func(tx *gorm.DB) error {
-		var previous Company
-		if err := lockForUpdate(tx).First(&previous, company.Id).Error; err != nil {
-			return err
-		}
-		company.RateLimitRPM = previous.RateLimitRPM
-		company.RateLimitTPM = previous.RateLimitTPM
-		company.MaxConcurrentRequests = previous.MaxConcurrentRequests
-		// The sales form does not expose the contacts JSON blob, so a decoded
-		// empty string must not wipe what the platform stored there.
-		company.Contacts = previous.Contacts
-		return saveCompanyProfileInTx(tx, company, previous, actor)
-	})
+	return UpdateCompany(company, nil, actor)
 }
 
 // saveCompanyProfileInTx persists the editable profile fields of a locked
@@ -629,10 +761,16 @@ func CreateBusinessProject(project *BusinessProject, actor BusinessActor) error 
 // company_id and owner_user_id follow the same rule: an update body that omits
 // them decodes to 0, which must be read as "keep the stored value" rather than as
 // an attempt to move the project to another company or owner.
-func UpdateBusinessProject(project *BusinessProject, status *int, reason string, actor BusinessActor) error {
+//
+// limits follows it as well: the project form has no rate limit editor, so an
+// omitted limit keeps the stored one instead of clearing it to "no limit".
+func UpdateBusinessProject(project *BusinessProject, status *int, limits *RateLimitFields, reason string, actor BusinessActor) error {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return errors.New("project update reason is required")
+	}
+	if err := limits.validate("project"); err != nil {
+		return err
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
 		var previous BusinessProject
@@ -655,6 +793,8 @@ func UpdateBusinessProject(project *BusinessProject, status *int, reason string,
 			nextStatus = *status
 		}
 		project.Status = nextStatus
+		project.RateLimitRPM, project.RateLimitTPM, project.MaxConcurrentRequests = limits.resolve(
+			previous.RateLimitRPM, previous.RateLimitTPM, previous.MaxConcurrentRequests)
 		if err := validateBusinessProject(project); err != nil {
 			return err
 		}
