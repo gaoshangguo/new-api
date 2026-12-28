@@ -53,6 +53,10 @@ type CompanyUserCandidate struct {
 	CompanyId   int    `json:"company_id"`
 	CompanyName string `json:"company_name"`
 	IsOwner     bool   `json:"is_owner"`
+	// AdoptablePlaceholder marks an owner whose enterprise holds no business data.
+	// Registration provisions such a placeholder automatically, so without this
+	// flag almost every real account would look unavailable for membership.
+	AdoptablePlaceholder bool `json:"adoptable_placeholder"`
 }
 
 // ListCompanyMembers returns the owner first, then the stored member rows.
@@ -143,7 +147,7 @@ func ReplaceCompanyMembers(companyID int, userIDs []int, reason string, actor Bu
 			Order("user_id asc").Pluck("user_id", &previous).Error; err != nil {
 			return err
 		}
-		if err := replaceCompanyMembersInTx(tx, &company, normalized, actor.UserId); err != nil {
+		if err := replaceCompanyMembersInTx(tx, &company, normalized, actor); err != nil {
 			return err
 		}
 		return createBusinessAuditEvent(tx, actor, "company.members.update", "company", company.Id, reason, previous, normalized)
@@ -228,7 +232,100 @@ func SearchCompanyUserCandidates(keyword string, limit int) ([]*CompanyUserCandi
 			item.CompanyName = companyByID[companyID].Name
 		}
 	}
+	// Registration auto-provisions a placeholder enterprise, so an owner mark by
+	// itself would make the account look busy even though joining another
+	// enterprise is allowed once that placeholder is adopted. Resolve adoptability
+	// for the returned candidates only, keeping the search cheap.
+	for _, item := range items {
+		if !item.IsOwner {
+			continue
+		}
+		adoptable, err := isAdoptablePlaceholderCompany(DB, item.CompanyId)
+		if err != nil {
+			return nil, err
+		}
+		item.AdoptablePlaceholder = adoptable
+	}
 	return items, nil
+}
+
+// placeholderCompanyModels lists every table that carries a company id and
+// therefore counts as business data. A placeholder enterprise owns none of them.
+//
+// BusinessProjectBudgetReservation and BusinessAuditEvent are absent by design:
+// reservations hang off a project, and an audit row exists only because the
+// transaction it describes was already counted here. CustomerAssignment is also
+// absent: every enterprise gets one at creation (the sales owner binding), so
+// treating it as business data would make no placeholder adoptable. Its active
+// rows are closed as part of the adoption instead.
+func businessDataCounters() []interface{} {
+	return []interface{}{
+		&BusinessProject{}, &BalanceLedger{}, &BusinessConsumption{},
+		&BillingStatement{}, &VoucherGrant{}, &UserVoucher{}, &VoucherRedemption{},
+		&ManualCreditRequest{}, &BusinessFollowUp{}, &BusinessProjectReminder{},
+	}
+}
+
+// isAdoptablePlaceholderCompany reports whether an enterprise can be retired in
+// favour of another one. It is intentionally strict: any business row blocks
+// adoption, so a customer with a project, balance movement, usage, statement,
+// voucher, adjustment or follow-up keeps its own enterprise.
+func isAdoptablePlaceholderCompany(db *gorm.DB, companyID int) (bool, error) {
+	if companyID <= 0 {
+		return false, nil
+	}
+	for _, counter := range businessDataCounters() {
+		var count int64
+		if err := db.Model(counter).Where("company_id = ?", companyID).Count(&count).Error; err != nil {
+			return false, err
+		}
+		if count > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// adoptPlaceholderCompanyForMember retires the enterprise that registration
+// auto-provisioned for an invited account, so that account can join the
+// enterprise it was actually invited to.
+//
+// Registration creates "<username>的企业" for every new account, and membership
+// rejects an owner, so without this step virtually no real customer could be
+// added as a member. Retirement is limited to a data-free placeholder: it is
+// soft-deleted (statements and ledgers keep resolving the id), its active sales
+// assignment is closed, and the replacement is recorded in the audit trail.
+func adoptPlaceholderCompanyForMember(tx *gorm.DB, company *Company, userID int, actor BusinessActor) error {
+	var owned []Company
+	if err := tx.Select("id", "name", "owner_user_id").
+		Where("owner_user_id = ?", userID).Limit(2).Find(&owned).Error; err != nil {
+		return err
+	}
+	if len(owned) != 1 || owned[0].Id == company.Id {
+		return nil
+	}
+	placeholder := owned[0]
+	adoptable, err := isAdoptablePlaceholderCompany(tx, placeholder.Id)
+	if err != nil {
+		return err
+	}
+	if !adoptable {
+		return nil
+	}
+	if err := tx.Model(&CustomerAssignment{}).
+		Where("company_id = ? AND active = ?", placeholder.Id, true).
+		Update("active", false).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("company_id = ?", placeholder.Id).Delete(&CompanyMember{}).Error; err != nil {
+		return err
+	}
+	if err := tx.Where("id = ?", placeholder.Id).Delete(&Company{}).Error; err != nil {
+		return err
+	}
+	return createBusinessAuditEvent(tx, actor, "company.placeholder.adopt", "company", placeholder.Id,
+		fmt.Sprintf("member joined company %d", company.Id), placeholder,
+		map[string]interface{}{"member_user_id": userID, "joined_company_id": company.Id})
 }
 
 func normalizeCompanyMemberIDs(userIDs []int) ([]int, error) {
@@ -250,16 +347,21 @@ func normalizeCompanyMemberIDs(userIDs []int) ([]int, error) {
 	return normalized, nil
 }
 
-func replaceCompanyMembersInTx(tx *gorm.DB, company *Company, userIDs []int, actorUserID int) error {
+func replaceCompanyMembersInTx(tx *gorm.DB, company *Company, userIDs []int, actor BusinessActor) error {
 	rows := make([]CompanyMember, 0, len(userIDs))
 	for _, userID := range userIDs {
 		if userID == company.OwnerUserId {
 			continue
 		}
+		// A registration-provisioned placeholder enterprise is retired here so the
+		// account can join the enterprise it was actually invited to.
+		if err := adoptPlaceholderCompanyForMember(tx, company, userID, actor); err != nil {
+			return err
+		}
 		if err := validateCompanyMemberBinding(tx, company.Id, userID); err != nil {
 			return err
 		}
-		rows = append(rows, CompanyMember{CompanyId: company.Id, UserId: userID, AddedBy: actorUserID})
+		rows = append(rows, CompanyMember{CompanyId: company.Id, UserId: userID, AddedBy: actor.UserId})
 	}
 	if err := tx.Where("company_id = ?", company.Id).Delete(&CompanyMember{}).Error; err != nil {
 		return err

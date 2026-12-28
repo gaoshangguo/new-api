@@ -710,7 +710,7 @@ func CreateCompanyWithRoster(company *Company, salesUserID int, assignmentReason
 		if len(members) == 0 {
 			return nil
 		}
-		if err := replaceCompanyMembersInTx(tx, company, members, actor.UserId); err != nil {
+		if err := replaceCompanyMembersInTx(tx, company, members, actor); err != nil {
 			return err
 		}
 		return createBusinessAuditEvent(tx, actor, "company.members.update", "company", company.Id, "initial member selection on company creation", nil, members)

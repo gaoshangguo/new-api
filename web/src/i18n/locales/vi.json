@@ -3718,6 +3718,7 @@
     "Overwritten": "Đã ghi đè",
     "Owner account": "Tài khoản chủ sở hữu",
     "Owner user ID": "ID người dùng sở hữu",
+    "Owns an empty enterprise profile; joining retires it automatically.": "Đang sở hữu hồ sơ doanh nghiệp trống; khi tham gia, hồ sơ đó sẽ tự động được lưu trữ.",
     "Page": "Trang",
     "Page {{current}} of {{total}}": "Trang {{current}} / {{total}}",
     "PaLM": "PaLM",

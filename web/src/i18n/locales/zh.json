@@ -3718,6 +3718,7 @@
     "Overwritten": "已覆盖",
     "Owner account": "所有者账号",
     "Owner user ID": "所属用户 ID",
+    "Owns an empty enterprise profile; joining retires it automatically.": "该账号持有一个空的企业档案，加入后会自动归档。",
     "Page": "页面",
     "Page {{current}} of {{total}}": "第 {{current}} 页，共 {{total}} 页",
     "PaLM": "PaLM",

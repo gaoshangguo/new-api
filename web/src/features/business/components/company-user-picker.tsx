@@ -153,14 +153,24 @@ function CompanyUserOption(props: {
   const candidate = props.candidate
   const belongsToEditedCompany =
     props.companyId !== undefined && candidate.company_id === props.companyId
-  // An account can own or join only one enterprise, so a different binding is
-  // shown up front instead of failing the whole submit.
+  // An account can own or join only one enterprise. A self-registered account
+  // owns a data-free placeholder that the server retires automatically, so only a
+  // customer with real business data is truly unavailable.
+  const adoptablePlaceholder =
+    !props.locked && candidate.is_owner && candidate.adoptable_placeholder
   const occupied =
-    !props.locked && candidate.company_id > 0 && !belongsToEditedCompany
+    !props.locked &&
+    candidate.company_id > 0 &&
+    !belongsToEditedCompany &&
+    !adoptablePlaceholder
   const label = candidate.display_name || candidate.username
 
   let binding = ''
-  if (candidate.is_owner) {
+  if (adoptablePlaceholder) {
+    binding = t(
+      'Owns an empty enterprise profile; joining retires it automatically.'
+    )
+  } else if (candidate.is_owner) {
     binding = t('Already the owner of {{company}}', {
       company: candidate.company_name,
     })
@@ -185,7 +195,15 @@ function CompanyUserOption(props: {
           {candidate.email ? ` · ${candidate.email}` : ''}
         </span>
         {binding ? (
-          <span className='text-destructive block text-xs'>{binding}</span>
+          <span
+            className={
+              occupied
+                ? 'text-destructive block text-xs'
+                : 'text-muted-foreground block text-xs'
+            }
+          >
+            {binding}
+          </span>
         ) : null}
       </span>
     </label>

@@ -118,6 +118,12 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			salesRoute.GET("/customers/:id/summary", controller.GetSalesCustomerSummary)
 			salesRoute.GET("/customers/:id/profile", controller.GetSalesCustomerProfile)
 			salesRoute.PUT("/customers/:id/profile", controller.UpdateSalesCustomerProfile)
+			// Member roster of an assigned customer. Scope comes from the active
+			// assignment, matching the profile endpoints: a sales user has no
+			// platform-wide company permission but must be able to staff the
+			// customers handed to them.
+			salesRoute.GET("/customers/:id/members", controller.GetSalesCustomerMembers)
+			salesRoute.PUT("/customers/:id/members", controller.UpdateSalesCustomerMembers)
 			salesRoute.GET("/customers/:id/logs", controller.GetSalesCustomerLogs)
 			salesRoute.GET("/customers/:id/export-model-options", controller.GetSalesCustomerExportModelOptions)
 			salesRoute.GET("/customers/:id/ledger/export", controller.ExportSalesCustomerLedger)

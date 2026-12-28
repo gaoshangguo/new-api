@@ -24,6 +24,12 @@ func setupBusinessFixture(t *testing.T, customerQuota int) (BusinessActor, Busin
 		&BusinessAuditEvent{},
 		&BusinessAnnouncement{},
 		&BusinessFollowUp{},
+		// Membership decides whether an existing enterprise is an empty placeholder,
+		// so every table that can hold company data must exist in the fixture.
+		&BillingStatement{},
+		&VoucherGrant{},
+		&UserVoucher{},
+		&VoucherRedemption{},
 	))
 	for _, table := range []interface{}{
 		&BalanceLedger{},
@@ -33,6 +39,10 @@ func setupBusinessFixture(t *testing.T, customerQuota int) (BusinessActor, Busin
 		&ManualCreditRequest{},
 		&CustomerAssignment{},
 		&CompanyMember{},
+		&BillingStatement{},
+		&VoucherRedemption{},
+		&UserVoucher{},
+		&VoucherGrant{},
 		&BusinessProject{},
 		&Company{},
 		&BusinessAuditEvent{},

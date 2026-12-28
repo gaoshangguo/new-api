@@ -467,6 +467,77 @@ func GetSalesCustomerProfile(c *gin.Context) {
 	})
 }
 
+// salesCustomerMemberView is the roster projection for an assigned customer.
+// It carries the account identity the sales user needs to recognise a member and
+// nothing else: no email, no wallet figures.
+type salesCustomerMemberView struct {
+	UserId      int    `json:"user_id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	IsOwner     bool   `json:"is_owner"`
+	CreatedAt   int64  `json:"created_at"`
+}
+
+// salesCustomerMemberViews narrows the roster so a sales user never receives
+// member contact details, on reads and writes alike.
+func salesCustomerMemberViews(members []*model.CompanyMemberView) []salesCustomerMemberView {
+	views := make([]salesCustomerMemberView, 0, len(members))
+	for _, member := range members {
+		views = append(views, salesCustomerMemberView{
+			UserId:      member.UserId,
+			Username:    member.Username,
+			DisplayName: member.DisplayName,
+			IsOwner:     member.IsOwner,
+			CreatedAt:   member.CreatedAt,
+		})
+	}
+	return views
+}
+
+// GetSalesCustomerMembers lists the roster of an assigned customer.
+func GetSalesCustomerMembers(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	members, err := model.ListCompanyMembers(company.Id)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, salesCustomerMemberViews(members))
+}
+
+// UpdateSalesCustomerMembers lets the assigned sales user staff the customer they
+// own. It shares the platform roster writer, so the same guards apply: the owner
+// cannot be removed, an account joins at most one enterprise, and the change is
+// audited with the operator's reason.
+func UpdateSalesCustomerMembers(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input struct {
+		UserIds []int  `json:"user_ids"`
+		Reason  string `json:"reason"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	members, err := model.ReplaceCompanyMembers(company.Id, input.UserIds, input.Reason, businessAuditActor(c))
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, company.OwnerUserId, "company.sales.members.update", map[string]interface{}{
+		"company_id": company.Id, "user_ids": input.UserIds, "reason": input.Reason,
+	})
+	common.ApiSuccess(c, salesCustomerMemberViews(members))
+}
+
 func ListCompanyProjects(c *gin.Context) {
 	companyID, err := businessPathID(c, "id")
 	if err != nil {

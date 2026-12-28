@@ -3718,6 +3718,7 @@
     "Overwritten": "Overwritten",
     "Owner account": "Owner account",
     "Owner user ID": "Owner user ID",
+    "Owns an empty enterprise profile; joining retires it automatically.": "Owns an empty enterprise profile; joining retires it automatically.",
     "Page": "Page",
     "Page {{current}} of {{total}}": "Page {{current}} of {{total}}",
     "PaLM": "PaLM",

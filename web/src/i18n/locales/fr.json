@@ -3718,6 +3718,7 @@
     "Overwritten": "Écrasé",
     "Owner account": "Compte propriétaire",
     "Owner user ID": "ID utilisateur propriétaire",
+    "Owns an empty enterprise profile; joining retires it automatically.": "Possède une fiche d'entreprise vide ; elle est archivée automatiquement lors de l'adhésion.",
     "Page": "Page",
     "Page {{current}} of {{total}}": "Page {{current}} sur {{total}}",
     "PaLM": "PaLM",

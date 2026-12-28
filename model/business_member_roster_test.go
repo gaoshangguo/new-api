@@ -34,12 +34,17 @@ func TestCreateCompanyWithRosterBindsOwnerAndMembers(t *testing.T) {
 	assert.Equal(t, member.Id, members[1].UserId)
 }
 
-// 勾选一个已经拥有企业的账号时必须整体回滚，不能留下没有成员的半成品客户。
-func TestCreateCompanyWithRosterRejectsAccountThatAlreadyOwnsEnterprise(t *testing.T) {
+// 勾选一个已有业务数据（这里用项目代表）的企业所有者时必须整体回滚，不能留下没有成员的半成品客户。
+func TestCreateCompanyWithRosterRejectsNonEmptyEnterpriseOwner(t *testing.T) {
 	entryActor, _, _, _, _ := setupBusinessFixture(t, 0)
 	owner := createRosterTestUser(t, "rollback-owner")
 	occupied := createRosterTestUser(t, "occupied-owner")
-	require.NoError(t, CreateCompany(&Company{Name: "Occupied Enterprise", OwnerUserId: occupied.Id}, entryActor))
+	occupiedCompany := &Company{Name: "Occupied Enterprise", OwnerUserId: occupied.Id}
+	require.NoError(t, CreateCompany(occupiedCompany, entryActor))
+	require.NoError(t, DB.Create(&BusinessProject{
+		CompanyId: occupiedCompany.Id, Name: "live project", OwnerUserId: occupied.Id,
+		Status: BusinessProjectStatusEnabled,
+	}).Error)
 
 	company := &Company{Name: "Rollback Enterprise", OwnerUserId: owner.Id}
 	err := CreateCompanyWithRoster(company, 0, "", []int{occupied.Id}, entryActor)
@@ -51,6 +56,32 @@ func TestCreateCompanyWithRosterRejectsAccountThatAlreadyOwnsEnterprise(t *testi
 	var memberCount int64
 	require.NoError(t, DB.Model(&CompanyMember{}).Where("user_id = ?", occupied.Id).Count(&memberCount).Error)
 	assert.Zero(t, memberCount)
+
+	// 有业务数据的企业不能被收编，必须保持可用。
+	var survived Company
+	require.NoError(t, DB.Unscoped().First(&survived, occupiedCompany.Id).Error)
+	assert.False(t, survived.DeletedAt.Valid)
+}
+
+// 注册自动创建的空白企业可以在建企勾选成员时被收编，否则几乎所有真实账号都无法成为成员。
+func TestCreateCompanyWithRosterAdoptsEmptyPlaceholderOwner(t *testing.T) {
+	entryActor, _, _, _, _ := setupBusinessFixture(t, 0)
+	owner := createRosterTestUser(t, "adopting-owner")
+	member := createRosterTestUser(t, "adopting-member")
+	placeholder := &Company{Name: "adopting-member的企业", OwnerUserId: member.Id}
+	require.NoError(t, CreateCompany(placeholder, entryActor))
+
+	company := &Company{Name: "Adopting Enterprise", OwnerUserId: owner.Id}
+	require.NoError(t, CreateCompanyWithRoster(company, 0, "", []int{member.Id}, entryActor))
+
+	members, err := ListCompanyMembers(company.Id)
+	require.NoError(t, err)
+	require.Len(t, members, 2)
+	assert.Equal(t, member.Id, members[1].UserId)
+
+	var retired Company
+	require.NoError(t, DB.Unscoped().First(&retired, placeholder.Id).Error)
+	assert.True(t, retired.DeletedAt.Valid)
 }
 
 // 成员更新是整体替换语义，并保留所有者；成员不能跨企业重复绑定。

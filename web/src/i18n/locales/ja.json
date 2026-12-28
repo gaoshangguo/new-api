@@ -3718,6 +3718,7 @@
     "Overwritten": "上書き済み",
     "Owner account": "所有者アカウント",
     "Owner user ID": "所有者ユーザーID",
+    "Owns an empty enterprise profile; joining retires it automatically.": "空の企業プロフィールを保有しています。参加すると自動的にアーカイブされます。",
     "Page": "ページ",
     "Page {{current}} of {{total}}": "{{total}} ページ中 {{current}} ページ目",
     "PaLM": "PaLM",

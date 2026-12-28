@@ -3718,6 +3718,7 @@
     "Overwritten": "已覆蓋",
     "Owner account": "所有者帳號",
     "Owner user ID": "所屬用戶 ID",
+    "Owns an empty enterprise profile; joining retires it automatically.": "該帳號持有一個空的企業檔案，加入後會自動封存。",
     "Page": "頁面",
     "Page {{current}} of {{total}}": "第 {{current}} 頁，共 {{total}} 頁",
     "PaLM": "PaLM",

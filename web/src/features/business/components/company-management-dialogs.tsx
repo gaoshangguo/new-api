@@ -31,8 +31,10 @@ import { Textarea } from '@/components/ui/textarea'
 import {
   createBusinessCompany,
   getCompanyMembers,
+  getSalesCustomerMembers,
   updateBusinessCompany,
   updateCompanyMembers,
+  updateSalesCustomerMembers,
 } from '../api'
 import type { BusinessCompany } from '../types'
 import { CompanyUserPicker } from './company-user-picker'
@@ -367,15 +369,25 @@ export function CompanyMembersDialog(props: {
   ownerUserId: number
   companyName: string
   onSaved: () => void
+  /**
+   * Which authorization path to use. The platform console edits any enterprise
+   * through the company endpoints; the sales workspace reaches only the
+   * customers assigned to the caller, so it must use the sales-scoped endpoints.
+   */
+  scope?: 'platform' | 'sales'
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const scope = props.scope ?? 'platform'
   const [memberUserIds, setMemberUserIds] = useState<number[]>([])
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const membersQuery = useQuery({
-    queryKey: ['business', 'company-members', props.companyId],
-    queryFn: () => getCompanyMembers(props.companyId ?? 0),
+    queryKey: ['business', 'company-members', scope, props.companyId],
+    queryFn: () =>
+      scope === 'sales'
+        ? getSalesCustomerMembers(props.companyId ?? 0)
+        : getCompanyMembers(props.companyId ?? 0),
     enabled: props.open && !!props.companyId,
   })
   // Names arrive with the roster, so preselected chips stay readable even
@@ -387,6 +399,14 @@ export function CompanyMembersDialog(props: {
     }
     return labels
   }, [membersQuery.data])
+
+  // The sales-scoped roster also returns the owner, so the owner row can be
+  // rendered locked without exposing the wallet owner id to the sales client.
+  const effectiveOwnerUserId = useMemo(() => {
+    if (props.ownerUserId > 0) return props.ownerUserId
+    const owner = (membersQuery.data ?? []).find((member) => member.is_owner)
+    return owner?.user_id ?? 0
+  }, [props.ownerUserId, membersQuery.data])
 
   useEffect(() => {
     if (!props.open) return
@@ -406,15 +426,20 @@ export function CompanyMembersDialog(props: {
     }
     setSaving(true)
     try {
-      await updateCompanyMembers(props.companyId, {
+      const payload = {
         user_ids: memberUserIds,
         reason: reason.trim(),
-      })
+      }
+      if (scope === 'sales') {
+        await updateSalesCustomerMembers(props.companyId, payload)
+      } else {
+        await updateCompanyMembers(props.companyId, payload)
+      }
       toast.success(t('Enterprise members updated'))
       // The roster query must be refetched explicitly: the parent callback only
       // refreshes the company list, so the dialog would reopen with stale members.
       void queryClient.invalidateQueries({
-        queryKey: ['business', 'company-members', props.companyId],
+        queryKey: ['business', 'company-members', scope, props.companyId],
       })
       void queryClient.invalidateQueries({
         queryKey: ['business', 'user-candidates'],
@@ -464,7 +489,7 @@ export function CompanyMembersDialog(props: {
         <CompanyUserPicker
           label={t('Enterprise members')}
           companyId={props.companyId ?? undefined}
-          ownerUserId={props.ownerUserId}
+          ownerUserId={effectiveOwnerUserId}
           knownLabels={knownLabels}
           selectedUserIds={memberUserIds}
           onSelectedUserIdsChange={setMemberUserIds}

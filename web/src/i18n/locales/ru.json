@@ -3718,6 +3718,7 @@
     "Overwritten": "Перезаписано",
     "Owner account": "Аккаунт владельца",
     "Owner user ID": "ID владельца",
+    "Owns an empty enterprise profile; joining retires it automatically.": "Владеет пустым профилем предприятия; при вступлении он будет автоматически архивирован.",
     "Page": "Страница",
     "Page {{current}} of {{total}}": "Страница {{current}} из {{total}}",
     "PaLM": "PaLM",

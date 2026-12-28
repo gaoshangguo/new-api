@@ -133,6 +133,12 @@ export type CompanyUserCandidate = {
   company_id: number
   company_name: string
   is_owner: boolean
+  /**
+   * True when the candidate owns an enterprise that holds no business data. It
+   * may be retired automatically so the account can join this one; without this
+   * flag every self-registered account would look unavailable.
+   */
+  adoptable_placeholder?: boolean
 }
 
 export type CompanyMember = {
@@ -143,6 +149,36 @@ export type CompanyMember = {
   status: number
   is_owner: boolean
   created_at: number
+}
+
+// Sales-scoped roster: the assigned sales user maintains it, so it only carries
+// the identity fields needed to recognise a member.
+export type SalesCustomerMember = {
+  user_id: number
+  username: string
+  display_name: string
+  is_owner: boolean
+  created_at: number
+}
+
+export async function getSalesCustomerMembers(
+  companyId: number
+): Promise<SalesCustomerMember[]> {
+  const response = await api.get<ApiResponse<SalesCustomerMember[]>>(
+    `/api/business/sales/customers/${companyId}/members`
+  )
+  return responseData(response.data)
+}
+
+export async function updateSalesCustomerMembers(
+  companyId: number,
+  payload: { user_ids: number[]; reason: string }
+): Promise<SalesCustomerMember[]> {
+  const response = await api.put<ApiResponse<SalesCustomerMember[]>>(
+    `/api/business/sales/customers/${companyId}/members`,
+    payload
+  )
+  return responseData(response.data)
 }
 
 export type CreateBusinessCompanyPayload = {
