@@ -62,6 +62,14 @@ export function FinanceManualCreditsPage() {
     FINANCE_PERMISSION_RESOURCE,
     FINANCE_PERMISSION_ACTIONS.APPROVE
   )
+  // Resolving a project budget exception is the backend "update" action, which
+  // finance_entry does not have. Without this gate the button renders and then
+  // fails on submit.
+  const canReconcile = hasPermission(
+    currentUser,
+    FINANCE_PERMISSION_RESOURCE,
+    FINANCE_PERMISSION_ACTIONS.UPDATE
+  )
   const canEscalate = currentUser?.role === USER_ROLE.ROOT
 
   return (
@@ -113,9 +121,7 @@ export function FinanceManualCreditsPage() {
               </TabsTrigger>
               <TabsTrigger value='ledger'>{t('Ledger')}</TabsTrigger>
               <TabsTrigger value='consumption'>{t('Consumption')}</TabsTrigger>
-              <TabsTrigger value='budget'>
-                {t('Budget exceptions')}
-              </TabsTrigger>
+              <TabsTrigger value='budget'>{t('Budget exceptions')}</TabsTrigger>
             </TabsList>
             <TabsContent value='pending'>
               <ManualCreditQueue
@@ -137,7 +143,7 @@ export function FinanceManualCreditsPage() {
             {/* A budget exception blocks every later request on the project, so
                 resolving it belongs here instead of staying a hidden endpoint. */}
             <TabsContent value='budget'>
-              <FinanceBudgetReconciliations />
+              <FinanceBudgetReconciliations canReconcile={canReconcile} />
             </TabsContent>
           </Tabs>
         </SectionPageLayout.Content>

@@ -1162,6 +1162,25 @@ type ManageRequest struct {
 	Mode   string `json:"mode"`
 }
 
+// quotaAdjustmentSnapshot builds the audit before/after pair from the ledger row
+// the adjustment actually wrote. The user row is read before the wallet lock, so
+// its quota may already be stale by the time the money moved; the ledger snapshot
+// is the transaction-locked truth. A nil ledger means nothing changed (an override
+// to the current value), so the stored quota is reported unchanged.
+func quotaAdjustmentSnapshot(ledger *model.BalanceLedger, storedQuota int) (int, map[string]interface{}, map[string]interface{}) {
+	if ledger == nil {
+		snapshot := map[string]interface{}{"quota": storedQuota}
+		return storedQuota, snapshot, snapshot
+	}
+	return ledger.BalanceBefore,
+		map[string]interface{}{"quota": ledger.BalanceBefore},
+		map[string]interface{}{
+			"quota":      ledger.BalanceAfter,
+			"entry_type": ledger.EntryType,
+			"amount":     ledger.Amount,
+		}
+}
+
 // ManageUser Only admin user can do this
 func ManageUser(c *gin.Context) {
 	var req ManageRequest
@@ -1252,39 +1271,43 @@ func ManageUser(c *gin.Context) {
 				common.ApiErrorI18n(c, i18n.MsgUserQuotaChangeZero)
 				return
 			}
-			if _, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
+			ledger, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
 				UserId:            user.Id,
 				Delta:             req.Value,
 				ExternalReference: fmt.Sprintf("admin-quota-add:%d:%d", operatorId, time.Now().UnixNano()),
 				Reason:            "administrator quota increase",
 				Note:              fmt.Sprintf("user management add quota by admin %d", operatorId),
 				Actor:             businessAuditActor(c),
-			}); err != nil {
+			})
+			if err != nil {
 				common.ApiError(c, err)
 				return
 			}
-			recordManageAuditFor(c, user.Id, "user.quota_add", map[string]interface{}{
+			_, before, after := quotaAdjustmentSnapshot(ledger, user.Quota)
+			recordManageAuditForWithDiff(c, user.Id, "user.quota_add", map[string]interface{}{
 				"quota": logger.LogQuota(req.Value),
-			})
+			}, before, after)
 		case "subtract":
 			if req.Value <= 0 {
 				common.ApiErrorI18n(c, i18n.MsgUserQuotaChangeZero)
 				return
 			}
-			if _, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
+			ledger, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
 				UserId:            user.Id,
 				Delta:             -req.Value,
 				ExternalReference: fmt.Sprintf("admin-quota-subtract:%d:%d", operatorId, time.Now().UnixNano()),
 				Reason:            "administrator quota decrease",
 				Note:              fmt.Sprintf("user management subtract quota by admin %d", operatorId),
 				Actor:             businessAuditActor(c),
-			}); err != nil {
+			})
+			if err != nil {
 				common.ApiError(c, err)
 				return
 			}
-			recordManageAuditFor(c, user.Id, "user.quota_subtract", map[string]interface{}{
+			_, before, after := quotaAdjustmentSnapshot(ledger, user.Quota)
+			recordManageAuditForWithDiff(c, user.Id, "user.quota_subtract", map[string]interface{}{
 				"quota": logger.LogQuota(req.Value),
-			})
+			}, before, after)
 		case "override":
 			if req.Value < 0 || req.Value > common.MaxQuota {
 				common.ApiErrorI18n(c, i18n.MsgInvalidParams)
@@ -1294,21 +1317,26 @@ func ManageUser(c *gin.Context) {
 			// The target is passed explicitly instead of a delta computed from the
 			// quota read before the wallet lock: a concurrent charge in between would
 			// otherwise leave the wallet at something other than the requested value.
-			if _, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
+			ledger, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
 				UserId:            user.Id,
 				TargetQuota:       &target,
 				ExternalReference: fmt.Sprintf("admin-quota-override:%d:%d", operatorId, time.Now().UnixNano()),
 				Reason:            "administrator quota override",
 				Note:              fmt.Sprintf("user management override quota by admin %d", operatorId),
 				Actor:             businessAuditActor(c),
-			}); err != nil {
+			})
+			if err != nil {
 				common.ApiError(c, err)
 				return
 			}
-			recordManageAuditFor(c, user.Id, "user.quota_override", map[string]interface{}{
-				"from": logger.LogQuota(user.Quota),
+			// The reported "from" comes from the ledger's locked snapshot: the user
+			// row was read before the transaction, so a concurrent charge would
+			// otherwise make the audit entry disagree with the money that moved.
+			balanceBefore, before, after := quotaAdjustmentSnapshot(ledger, user.Quota)
+			recordManageAuditForWithDiff(c, user.Id, "user.quota_override", map[string]interface{}{
+				"from": logger.LogQuota(balanceBefore),
 				"to":   logger.LogQuota(req.Value),
-			})
+			}, before, after)
 		default:
 			common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 			return

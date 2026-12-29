@@ -583,7 +583,56 @@ func GetSalesCustomerLedger(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	businessPageSuccess(c, ledgers, total)
+	businessPageSuccess(c, salesLedgerViews(ledgers), total)
+}
+
+// salesLedgerView is the narrow projection a sales user may read.
+//
+// A full BalanceLedger also carries the accounting note, invoice number, external
+// finance reference, reconciliation conclusion and the operator ids. Those belong
+// to the finance workspace (see the projection comment above salesCustomerView),
+// so only the movement itself is exposed here.
+type salesLedgerView struct {
+	Id                       int    `json:"id"`
+	CompanyId                int    `json:"company_id"`
+	UserId                   int    `json:"user_id"`
+	ProjectId                int    `json:"project_id"`
+	Amount                   int    `json:"amount"`
+	UsageQuota               int    `json:"usage_quota"`
+	BalanceSnapshotAvailable bool   `json:"balance_snapshot_available"`
+	BalanceBefore            int    `json:"balance_before"`
+	BalanceAfter             int    `json:"balance_after"`
+	EntryType                string `json:"entry_type"`
+	ReferenceType            string `json:"reference_type"`
+	ExternalReference        string `json:"external_reference"`
+	Reason                   string `json:"reason"`
+	CreatedAt                int64  `json:"created_at"`
+}
+
+func salesLedgerViews(ledgers []*model.BalanceLedger) []salesLedgerView {
+	views := make([]salesLedgerView, 0, len(ledgers))
+	for _, ledger := range ledgers {
+		if ledger == nil {
+			continue
+		}
+		views = append(views, salesLedgerView{
+			Id:                       ledger.Id,
+			CompanyId:                ledger.CompanyId,
+			UserId:                   ledger.UserId,
+			ProjectId:                ledger.ProjectId,
+			Amount:                   ledger.Amount,
+			UsageQuota:               ledger.UsageQuota,
+			BalanceSnapshotAvailable: ledger.BalanceSnapshotAvailable,
+			BalanceBefore:            ledger.BalanceBefore,
+			BalanceAfter:             ledger.BalanceAfter,
+			EntryType:                ledger.EntryType,
+			ReferenceType:            ledger.ReferenceType,
+			ExternalReference:        ledger.ExternalReference,
+			Reason:                   ledger.Reason,
+			CreatedAt:                ledger.CreatedAt,
+		})
+	}
+	return views
 }
 
 // GetSalesCustomerCredits exposes the wallet-credit history of one assigned
@@ -935,10 +984,25 @@ func UnbindBusinessProjectToken(c *gin.Context) {
 func ListManualCreditRequests(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	query := model.DB.Model(&model.ManualCreditRequest{}).Order("id desc")
-	for _, key := range []string{"status", "entry_type"} {
-		if value := strings.TrimSpace(c.Query(key)); value != "" {
-			query = query.Where(key+" = ?", value)
+	// status accepts a comma-separated list so the review queue can ask for
+	// "pending,pending_escalation" in one server-side query. Filtering after the
+	// fact on a single default page silently dropped older pending requests once
+	// ten newer decided rows existed.
+	if raw := strings.TrimSpace(c.Query("status")); raw != "" {
+		values := make([]string, 0, 2)
+		for _, value := range strings.Split(raw, ",") {
+			if trimmed := strings.TrimSpace(value); trimmed != "" {
+				values = append(values, trimmed)
+			}
 		}
+		if len(values) == 1 {
+			query = query.Where("status = ?", values[0])
+		} else if len(values) > 1 {
+			query = query.Where("status IN ?", values)
+		}
+	}
+	if entryType := strings.TrimSpace(c.Query("entry_type")); entryType != "" {
+		query = query.Where("entry_type = ?", entryType)
 	}
 	for _, key := range []string{"invoice_number", "external_finance_reference", "reconciliation_conclusion", "external_reference"} {
 		if value := strings.TrimSpace(c.Query(key)); value != "" {

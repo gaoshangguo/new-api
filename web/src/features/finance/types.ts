@@ -23,13 +23,18 @@ export const FINANCE_PERMISSION_ACTIONS = {
   READ: 'read',
   CREATE: 'create',
   APPROVE: 'approve',
+  // Mirrors the backend "update" action on the finance resource: resolving a
+  // project budget exception is neither a create nor an approve.
+  UPDATE: 'update',
 } as const
 
-export const FINANCE_MANUAL_CREDIT_QUERY_KEY = [
+export const FINANCE_PENDING_CREDIT_QUERY_KEY = [
   'finance',
   'manual-credits',
   'pending',
 ] as const
+
+export const FINANCE_MANUAL_CREDIT_QUERY_KEY = FINANCE_PENDING_CREDIT_QUERY_KEY
 
 export type ManualCreditStatus =
   | 'pending'

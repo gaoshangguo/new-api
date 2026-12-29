@@ -184,6 +184,7 @@ export type SalesLedgerEntry = {
   project_id: number
   amount: number
   usage_quota: number
+  balance_before: number
   balance_after: number
   balance_snapshot_available: boolean
   entry_type: string

@@ -48,15 +48,16 @@ import { formatDateTimeObject } from '@/lib/time'
 import {
   approveEscalatedManualCreditRequest,
   approveManualCreditRequest,
-  getManualCreditRequests,
+  getPendingManualCreditRequests,
   rejectManualCreditRequest,
 } from '../api'
 import {
   FINANCE_MANUAL_CREDIT_QUERY_KEY,
-  getManualCreditItems,
   type ManualAdjustmentEntryType,
   type ManualCreditRequest,
 } from '../types'
+
+const QUEUE_PAGE_SIZE = 20
 
 type ManualCreditQueueProps = {
   canApprove: boolean
@@ -66,6 +67,7 @@ type ManualCreditQueueProps = {
 export function ManualCreditQueue(props: ManualCreditQueueProps) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+  const [page, setPage] = useState(1)
   const [approvalCandidate, setApprovalCandidate] =
     useState<ManualCreditRequest | null>(null)
   const [rejectionCandidate, setRejectionCandidate] =
@@ -83,20 +85,11 @@ export function ManualCreditQueue(props: ManualCreditQueueProps) {
   }
 
   const creditsQuery = useQuery({
-    queryKey: FINANCE_MANUAL_CREDIT_QUERY_KEY,
-    queryFn: async () => {
-      const response = await getManualCreditRequests()
-      if (!response.success) {
-        throw new Error(
-          response.message || t('Adjustment request operation failed')
-        )
-      }
-      return getManualCreditItems(response.data).filter(
-        (request) =>
-          request.status === 'pending' ||
-          request.status === 'pending_escalation'
-      )
-    },
+    queryKey: [...FINANCE_MANUAL_CREDIT_QUERY_KEY, page],
+    // The pending filter runs on the server. Filtering a single default page on
+    // the client silently hid older pending requests once ten newer decided rows
+    // existed, which left paid-but-uncredited customers waiting forever.
+    queryFn: () => getPendingManualCreditRequests(page, QUEUE_PAGE_SIZE),
   })
 
   const refresh = async () => {
@@ -129,7 +122,13 @@ export function ManualCreditQueue(props: ManualCreditQueueProps) {
   })
 
   const rejectMutation = useMutation({
-    mutationFn: async ({ request, reason }: { request: ManualCreditRequest; reason: string }) => {
+    mutationFn: async ({
+      request,
+      reason,
+    }: {
+      request: ManualCreditRequest
+      reason: string
+    }) => {
       const response = await rejectManualCreditRequest(request.id, reason)
       if (!response.success) {
         throw new Error(
@@ -185,13 +184,15 @@ export function ManualCreditQueue(props: ManualCreditQueueProps) {
     },
   })
 
-  const credits = creditsQuery.data ?? []
+  const credits = creditsQuery.data?.items ?? []
+  const total = creditsQuery.data?.total ?? 0
+  const pageCount = Math.max(1, Math.ceil(total / QUEUE_PAGE_SIZE))
   const isRejecting = rejectMutation.isPending
   const isEscalating = escalationMutation.isPending
 
   return (
     <>
-      <div className='flex h-full min-h-0 flex-col rounded-xl border bg-card'>
+      <div className='bg-card flex h-full min-h-0 flex-col rounded-xl border'>
         <div className='flex items-center justify-between gap-3 border-b px-4 py-3'>
           <div>
             <h3 className='text-sm font-semibold'>
@@ -289,13 +290,13 @@ export function ManualCreditQueue(props: ManualCreditQueueProps) {
                         />
                         {credit.status === 'pending_escalation' &&
                         props.canEscalate ? (
-                            <Button
-                              type='button'
-                              size='sm'
-                              onClick={() => setEscalationCandidate(credit)}
-                            >
-                              {t('Approve escalated adjustment')}
-                            </Button>
+                          <Button
+                            type='button'
+                            size='sm'
+                            onClick={() => setEscalationCandidate(credit)}
+                          >
+                            {t('Approve escalated adjustment')}
+                          </Button>
                         ) : null}
                         {credit.status === 'pending' && props.canApprove ? (
                           <>
@@ -323,6 +324,36 @@ export function ManualCreditQueue(props: ManualCreditQueueProps) {
               </TableBody>
             </Table>
           )}
+          {!creditsQuery.isLoading && pageCount > 1 && (
+            <div className='flex items-center justify-end gap-2 border-t px-4 py-2'>
+              <span className='text-muted-foreground text-xs'>
+                {t('Page {{current}} of {{total}}', {
+                  current: page,
+                  total: pageCount,
+                })}
+              </span>
+              <Button
+                size='sm'
+                variant='outline'
+                aria-label={t('Previous page')}
+                disabled={creditsQuery.isFetching || page <= 1}
+                onClick={() => setPage((current) => Math.max(1, current - 1))}
+              >
+                {t('Previous page')}
+              </Button>
+              <Button
+                size='sm'
+                variant='outline'
+                aria-label={t('Next page')}
+                disabled={creditsQuery.isFetching || page >= pageCount}
+                onClick={() =>
+                  setPage((current) => Math.min(pageCount, current + 1))
+                }
+              >
+                {t('Next page')}
+              </Button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -334,9 +365,12 @@ export function ManualCreditQueue(props: ManualCreditQueueProps) {
         title={t('Approve adjustment request')}
         desc={
           approvalCandidate
-            ? t('Approve this request and apply {{amount}} to the customer balance?', {
-                amount: formatQuota(approvalCandidate.amount),
-              })
+            ? t(
+                'Approve this request and apply {{amount}} to the customer balance?',
+                {
+                  amount: formatQuota(approvalCandidate.amount),
+                }
+              )
             : ''
         }
         confirmText={t('Approve')}

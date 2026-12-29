@@ -30,15 +30,6 @@ import type {
 const manualCreditsPath = '/api/business/finance/manual-credits'
 const financePath = '/api/business/finance'
 
-export async function getManualCreditRequests(): Promise<
-  ApiResponse<ManualCreditList>
-> {
-  const response = await api.get(manualCreditsPath, {
-    params: { status: '' },
-  })
-  return response.data
-}
-
 export async function createManualCreditRequest(
   payload: CreateManualCreditPayload
 ): Promise<ApiResponse<ManualCreditRequest>> {
@@ -163,6 +154,19 @@ export async function getManualCreditRequestPage(
     items: data?.items ?? data?.records ?? [],
     total: data?.total ?? 0,
   }
+}
+
+// Paginated read for the review queue. Kept next to getManualCreditRequestPage
+// so the queue and the history view share one request shape.
+export async function getPendingManualCreditRequests(
+  page: number,
+  pageSize: number
+): Promise<FinancePage<ManualCreditRequest>> {
+  return getManualCreditRequestPage(
+    { status: 'pending,pending_escalation' },
+    page,
+    pageSize
+  )
 }
 
 // A project budget exception is a budget hold that the settled charge could not

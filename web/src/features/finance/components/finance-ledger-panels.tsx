@@ -743,7 +743,11 @@ export function FinanceConsumptionTable() {
  * fails closed until a reviewer resolves it. Without this screen the only way out
  * was a direct database edit, and the customer stayed blocked.
  */
-export function FinanceBudgetReconciliations() {
+export function FinanceBudgetReconciliations(props: {
+  // Resolving is the backend "update" action; finance_entry does not have it, so
+  // the dialog and the row button are hidden instead of failing on submit.
+  canReconcile: boolean
+}) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const [filters, setFilters] = useState({
@@ -932,7 +936,8 @@ export function FinanceBudgetReconciliations() {
                     />
                   </TableCell>
                   <TableCell className='text-right'>
-                    {item.status === 'reconciled' ? null : (
+                    {item.status === 'reconciled' ||
+                    !props.canReconcile ? null : (
                       <Button
                         type='button'
                         size='sm'

@@ -34,6 +34,8 @@ func setupManageUserTestDB(t *testing.T) *gorm.DB {
 	require.NoError(t, db.AutoMigrate(
 		&model.User{}, &model.UserSession{}, &model.Log{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.Company{},
 		&model.BalanceLedger{}, &model.ManualCreditRequest{}, &model.BusinessAuditEvent{},
+		// A positive credit rearms the low-balance reminder, so its table must exist.
+		&model.UserLowBalanceState{},
 	))
 
 	t.Cleanup(func() {

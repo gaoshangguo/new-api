@@ -136,6 +136,17 @@ export function SalesCustomerCredits(props: {
       if (!Number.isSafeInteger(amount) || amount <= 0) {
         throw new Error(t('Amount must be a positive integer'))
       }
+      // The backend rejects a request without these, so validate here instead of
+      // surfacing a server error after the user filled in everything else.
+      if (!form.externalReference.trim()) {
+        throw new Error(t('External reference is required'))
+      }
+      if (!form.reason.trim()) {
+        throw new Error(t('Reason is required'))
+      }
+      if (!form.note.trim()) {
+        throw new Error(t('Note is required'))
+      }
       return createSalesCustomerCreditRequest(props.companyId, {
         entry_type: form.entryType,
         amount,
@@ -350,10 +361,11 @@ export function SalesCustomerCredits(props: {
           </div>
           <div className='grid gap-2 sm:col-span-2'>
             <Label htmlFor='sales-credit-reference'>
-              {t('External reference')}
+              {t('External reference')} *
             </Label>
             <Input
               id='sales-credit-reference'
+              required
               value={form.externalReference}
               onChange={(event) =>
                 update('externalReference', event.target.value)
@@ -361,17 +373,19 @@ export function SalesCustomerCredits(props: {
             />
           </div>
           <div className='grid gap-2 sm:col-span-2'>
-            <Label htmlFor='sales-credit-reason'>{t('Reason')}</Label>
+            <Label htmlFor='sales-credit-reason'>{t('Reason')} *</Label>
             <Input
               id='sales-credit-reason'
+              required
               value={form.reason}
               onChange={(event) => update('reason', event.target.value)}
             />
           </div>
           <div className='grid gap-2 sm:col-span-2'>
-            <Label htmlFor='sales-credit-note'>{t('Note')}</Label>
+            <Label htmlFor='sales-credit-note'>{t('Note')} *</Label>
             <Textarea
               id='sales-credit-note'
+              required
               rows={3}
               value={form.note}
               onChange={(event) => update('note', event.target.value)}
