@@ -18,6 +18,7 @@ func setupBusinessFixture(t *testing.T, customerQuota int) (BusinessActor, Busin
 		&CompanyMember{},
 		&BalanceLedger{},
 		&BusinessConsumption{},
+		&BusinessMemberConsumption{},
 		&BusinessProjectBudgetReservation{},
 		&BusinessProjectReminder{},
 		&ManualCreditRequest{},
@@ -34,6 +35,7 @@ func setupBusinessFixture(t *testing.T, customerQuota int) (BusinessActor, Busin
 	for _, table := range []interface{}{
 		&BalanceLedger{},
 		&BusinessConsumption{},
+		&BusinessMemberConsumption{},
 		&BusinessProjectBudgetReservation{},
 		&BusinessProjectReminder{},
 		&ManualCreditRequest{},
@@ -252,6 +254,69 @@ func TestListBalanceLedgersWithFilter(t *testing.T) {
 	require.Equal(t, int64(1), total)
 	require.Len(t, ledgers, 1)
 	assert.Equal(t, matching.Id, ledgers[0].Id)
+}
+
+func TestManualAdjustmentWithoutProjectIsAttributedToTheOwnerEnterprise(t *testing.T) {
+	entryActor, approverActor, customer, company, _ := setupBusinessFixture(t, 0)
+	request := &ManualCreditRequest{
+		UserId:            customer.Id,
+		EntryType:         LedgerEntryManualCredit,
+		Amount:            100,
+		ExternalReference: "attribution-001",
+		Reason:            "Bank transfer received",
+		Note:              "Entered without selecting a project",
+		CreatedBy:         entryActor.UserId,
+	}
+	require.NoError(t, CreateManualCreditRequest(request, entryActor))
+	assert.Equal(t, company.Id, request.CompanyId)
+
+	ledger, err := ApproveManualCreditRequest(request.Id, approverActor)
+	require.NoError(t, err)
+	assert.Equal(t, company.Id, ledger.CompanyId)
+
+	// The sales workbench and the statements select by company_id, so an
+	// unattributed credit made the customer look unpaid.
+	summary, err := GetCompanyUsageSummary(company.Id)
+	require.NoError(t, err)
+	assert.EqualValues(t, 100, summary.Last30DaysCredit)
+}
+
+// A wallet that no enterprise owns yet must stay unattributed rather than fail:
+// the row is adopted by CreateCompany once the enterprise exists.
+func TestManualAdjustmentWithoutEnterpriseStaysUnattributed(t *testing.T) {
+	entryActor, _, _, _, _ := setupBusinessFixture(t, 0)
+	personal := &User{Username: "personal-wallet", Password: "password", Role: common.RoleCommonUser, Status: common.UserStatusEnabled, AffCode: "personal-wallet"}
+	require.NoError(t, DB.Create(personal).Error)
+
+	request := &ManualCreditRequest{
+		UserId:            personal.Id,
+		EntryType:         LedgerEntryManualCredit,
+		Amount:            40,
+		ExternalReference: "personal-001",
+		Reason:            "Personal credit",
+		Note:              "No enterprise exists yet",
+		CreatedBy:         entryActor.UserId,
+	}
+	require.NoError(t, CreateManualCreditRequest(request, entryActor))
+	assert.Zero(t, request.CompanyId)
+}
+
+func TestManualAdjustmentRejectsAmbiguousEnterpriseAttribution(t *testing.T) {
+	entryActor, _, customer, _, _ := setupBusinessFixture(t, 0)
+	// Only legacy data can give one wallet two enterprises, but the money must
+	// not be posted to whichever one the ordering happens to return.
+	require.NoError(t, DB.Create(&Company{Name: "Second Enterprise", OwnerUserId: customer.Id}).Error)
+
+	err := CreateManualCreditRequest(&ManualCreditRequest{
+		UserId:            customer.Id,
+		EntryType:         LedgerEntryManualCredit,
+		Amount:            10,
+		ExternalReference: "ambiguous-001",
+		Reason:            "Ambiguous credit",
+		Note:              "Owner has two enterprises",
+		CreatedBy:         entryActor.UserId,
+	}, entryActor)
+	require.ErrorContains(t, err, "multiple enterprises")
 }
 
 func TestManualAdjustmentRequiresNote(t *testing.T) {

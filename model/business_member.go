@@ -261,6 +261,7 @@ func SearchCompanyUserCandidates(keyword string, limit int) ([]*CompanyUserCandi
 func businessDataCounters() []interface{} {
 	return []interface{}{
 		&BusinessProject{}, &BalanceLedger{}, &BusinessConsumption{},
+		&BusinessMemberConsumption{},
 		&BillingStatement{}, &VoucherGrant{}, &UserVoucher{}, &VoucherRedemption{},
 		&ManualCreditRequest{}, &BusinessFollowUp{}, &BusinessProjectReminder{},
 	}
@@ -348,6 +349,9 @@ func normalizeCompanyMemberIDs(userIDs []int) ([]int, error) {
 }
 
 func replaceCompanyMembersInTx(tx *gorm.DB, company *Company, userIDs []int, actor BusinessActor) error {
+	// The member projection resolves an account to its enterprise from a cached
+	// roster, so an updated roster must not be served from the old snapshot.
+	defer InvalidateMemberRosterCache()
 	rows := make([]CompanyMember, 0, len(userIDs))
 	for _, userID := range userIDs {
 		if userID == company.OwnerUserId {

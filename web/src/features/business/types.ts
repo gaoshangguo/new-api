@@ -137,6 +137,40 @@ export type SalesUsageLog = {
   request_id: string
 }
 
+// Member-paid usage: what the people of an enterprise spent from their own
+// wallets. It is intentionally separate from SalesCustomerSummary.usage, which
+// reports what the enterprise itself owes.
+export type SalesMemberConsumptionSummary = {
+  days: number
+  total_quota: number
+  total_calls: number
+  member_count: number
+  members: Array<{
+    user_id: number
+    username: string
+    display_name: string
+    quota: number
+    calls: number
+    last_at: number
+  }>
+}
+
+// A sales user can see the credit history of an assigned customer and file a new
+// adjustment, but only finance can approve it.
+export type SalesCreditRequest = {
+  id: number
+  company_id: number
+  user_id: number
+  project_id?: number | null
+  entry_type: string
+  amount: number
+  external_reference: string
+  reason: string
+  note?: string
+  status: string
+  created_at: number
+}
+
 export type BusinessFollowUp = {
   id: number
   company_id: number

@@ -33,6 +33,7 @@ func setupManageUserTestDB(t *testing.T) *gorm.DB {
 	model.DB, model.LOG_DB = db, db
 	require.NoError(t, db.AutoMigrate(
 		&model.User{}, &model.UserSession{}, &model.Log{}, &model.CasbinRule{}, &model.AuthzRole{}, &model.Company{},
+		&model.BalanceLedger{}, &model.ManualCreditRequest{}, &model.BusinessAuditEvent{},
 	))
 
 	t.Cleanup(func() {
@@ -177,4 +178,107 @@ func TestManageUserAdjustsQuotaForCompanyOwner(t *testing.T) {
 	var updated model.User
 	require.NoError(t, db.First(&updated, owner.Id).Error)
 	assert.Equal(t, 250, updated.Quota)
+
+	// The wallet moved, so the money must also exist in the append-only ledger:
+	// otherwise the statement, the finance export and the assigned sales user's
+	// "credits last 30 days" all miss a top-up the platform actually applied.
+	var ledger model.BalanceLedger
+	require.NoError(t, db.Where("user_id = ? AND entry_type = ?", owner.Id, model.LedgerEntryManualCredit).First(&ledger).Error)
+	assert.Equal(t, 250, ledger.Amount)
+	assert.Equal(t, 0, ledger.BalanceBefore)
+	assert.Equal(t, 250, ledger.BalanceAfter)
+	assert.Equal(t, ownerAffiliateCompanyID(t, db, owner.Id), ledger.CompanyId)
+
+	var adjustment model.ManualCreditRequest
+	require.NoError(t, db.First(&adjustment, ledger.ReferenceId).Error)
+	assert.Equal(t, model.ManualAdjustmentStatusApproved, adjustment.Status)
+	assert.Equal(t, ledger.Id, mustLedgerIdForRequest(t, db, adjustment.Id))
+}
+
+// A direct adjustment is attributed to the wallet owner's enterprise, matching
+// the paid-credit path, so the company ledger and the sales exports see it. A
+// personal wallet without an enterprise keeps company_id = 0 and is adopted by
+// CreateCompany later.
+func TestManageUserQuotaSubtractAndOverrideRecordSignedLedgerRows(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	owner := model.User{
+		Username: "quota-ledger-owner", Password: "password", Role: common.RoleCommonUser,
+		Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, AffCode: "quota-ledger-aff", Quota: 500,
+	}
+	require.NoError(t, db.Create(&owner).Error)
+
+	recorder := performManageUserRequest(t, fmt.Sprintf(`{"id":%d,"action":"add_quota","mode":"subtract","value":200}`, owner.Id))
+	require.Contains(t, recorder.Body.String(), `"success":true`)
+	recorder = performManageUserRequest(t, fmt.Sprintf(`{"id":%d,"action":"add_quota","mode":"override","value":100}`, owner.Id))
+	require.Contains(t, recorder.Body.String(), `"success":true`)
+
+	var ledgers []model.BalanceLedger
+	require.NoError(t, db.Where("user_id = ? AND entry_type IN ?", owner.Id,
+		[]string{model.LedgerEntryManualCredit, model.LedgerEntryManualDebit}).
+		Order("id asc").Find(&ledgers).Error)
+	require.Len(t, ledgers, 2)
+	assert.Equal(t, -200, ledgers[0].Amount)
+	assert.Equal(t, 300, ledgers[0].BalanceAfter)
+	assert.Equal(t, -200, ledgers[1].Amount)
+	assert.Equal(t, 100, ledgers[1].BalanceAfter)
+
+	var updated model.User
+	require.NoError(t, db.First(&updated, owner.Id).Error)
+	assert.Equal(t, 100, updated.Quota)
+}
+
+// An override to the value already stored is not a financial event: it must not
+// write a zero-amount ledger row that a finance reader would have to explain.
+func TestManageUserQuotaOverrideToCurrentValueWritesNoLedger(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	owner := model.User{
+		Username: "quota-same-owner", Password: "password", Role: common.RoleCommonUser,
+		Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, AffCode: "quota-same-aff", Quota: 70,
+	}
+	require.NoError(t, db.Create(&owner).Error)
+
+	recorder := performManageUserRequest(t, fmt.Sprintf(`{"id":%d,"action":"add_quota","mode":"override","value":70}`, owner.Id))
+	require.Contains(t, recorder.Body.String(), `"success":true`)
+
+	var ledgerCount int64
+	require.NoError(t, db.Model(&model.BalanceLedger{}).Count(&ledgerCount).Error)
+	assert.Zero(t, ledgerCount)
+	var adjustmentCount int64
+	require.NoError(t, db.Model(&model.ManualCreditRequest{}).Count(&adjustmentCount).Error)
+	assert.Zero(t, adjustmentCount)
+}
+
+// A decrease larger than the balance must fail closed: the wallet stays put and
+// no ledger row claims a negative balance.
+func TestManageUserQuotaDecreaseCannotMakeBalanceNegative(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	owner := model.User{
+		Username: "quota-negative-owner", Password: "password", Role: common.RoleCommonUser,
+		Status: common.UserStatusEnabled, Group: "default", AuthVersion: 1, AffCode: "quota-negative-aff", Quota: 30,
+	}
+	require.NoError(t, db.Create(&owner).Error)
+
+	recorder := performManageUserRequest(t, fmt.Sprintf(`{"id":%d,"action":"add_quota","mode":"subtract","value":31}`, owner.Id))
+	assert.Contains(t, recorder.Body.String(), `"success":false`)
+
+	var updated model.User
+	require.NoError(t, db.First(&updated, owner.Id).Error)
+	assert.Equal(t, 30, updated.Quota)
+	var ledgerCount int64
+	require.NoError(t, db.Model(&model.BalanceLedger{}).Count(&ledgerCount).Error)
+	assert.Zero(t, ledgerCount)
+}
+
+func ownerAffiliateCompanyID(t *testing.T, db *gorm.DB, ownerUserId int) int {
+	t.Helper()
+	var company model.Company
+	require.NoError(t, db.Where("owner_user_id = ?", ownerUserId).First(&company).Error)
+	return company.Id
+}
+
+func mustLedgerIdForRequest(t *testing.T, db *gorm.DB, requestId int) int {
+	t.Helper()
+	var ledger model.BalanceLedger
+	require.NoError(t, db.Where("reference_type = ? AND reference_id = ?", "manual_credit_request", requestId).First(&ledger).Error)
+	return ledger.Id
 }

@@ -27,6 +27,11 @@ export function getManualCreditFormSchema(t: TFunction) {
       error: t('Select an adjustment type'),
     }),
     user_id: z.number().int().positive(t('Enter a valid customer user ID')),
+    company_id: z
+      .number()
+      .int()
+      .positive(t('Enter a valid enterprise ID'))
+      .optional(),
     project_id: z
       .number()
       .int()
@@ -52,6 +57,7 @@ export type ManualCreditFormValues = z.infer<
 export const MANUAL_CREDIT_FORM_DEFAULT_VALUES: ManualCreditFormValues = {
   entry_type: 'manual_credit',
   user_id: undefined as unknown as number,
+  company_id: undefined,
   project_id: undefined,
   amount: undefined as unknown as number,
   external_reference: '',

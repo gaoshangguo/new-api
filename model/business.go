@@ -556,13 +556,8 @@ func recordWalletCreditLedgerInTx(tx *gorm.DB, params WalletCreditLedgerParams) 
 	balanceAfter := user.Quota
 	// A company reuses its owner's wallet, so the ledger row attributes the
 	// credit to that enterprise when one exists. A personal account has none.
-	var company Company
-	companyID := 0
-	err := tx.Select("id").Where("owner_user_id = ?", params.UserId).Order("id asc").First(&company).Error
-	switch {
-	case err == nil:
-		companyID = company.Id
-	case !errors.Is(err, gorm.ErrRecordNotFound):
+	companyID, _, err := walletCompanyID(tx, params.UserId)
+	if err != nil {
 		return err
 	}
 	entryType := params.EntryType
@@ -959,6 +954,18 @@ func CreateManualCreditRequest(req *ManualCreditRequest, actor BusinessActor) er
 			if req.CompanyId != project.CompanyId {
 				return errors.New("project and company do not match")
 			}
+		}
+		if req.CompanyId == 0 {
+			companyID, multiple, err := walletCompanyID(tx, req.UserId)
+			if err != nil {
+				return err
+			}
+			if multiple {
+				// With several enterprises the attribution is ambiguous, and a guess
+				// here would credit the wrong customer's company reports.
+				return errors.New("customer owns multiple enterprises; company_id is required")
+			}
+			req.CompanyId = companyID
 		}
 		if req.CompanyId > 0 {
 			var company Company
@@ -2366,4 +2373,31 @@ func GetBusinessCompanyByOwner(userID int) (*Company, error) {
 		return nil, err
 	}
 	return &company, nil
+}
+
+// walletCompanyID resolves the enterprise that owns a wallet. A company reuses
+// its owner's wallet, so every money row (credits, adjustments, consumption)
+// must carry the enterprise id: a report that selects by company_id silently
+// drops an unattributed row.
+//
+// Only legacy data can give one owner several enterprises (creation enforces
+// one enterprise per owner). In that case the lowest id is returned together
+// with multiple=true, so a caller that must not guess can reject instead of
+// posting money to whichever customer the ordering happened to pick.
+func walletCompanyID(db *gorm.DB, userID int) (companyID int, multiple bool, err error) {
+	if userID <= 0 {
+		return 0, false, errors.New("invalid user id")
+	}
+	var companies []Company
+	if err := db.Select("id").Where("owner_user_id = ?", userID).Order("id asc").Limit(2).Find(&companies).Error; err != nil {
+		return 0, false, err
+	}
+	switch len(companies) {
+	case 0:
+		return 0, false, nil
+	case 1:
+		return companies[0].Id, false, nil
+	default:
+		return companies[0].Id, true, nil
+	}
 }

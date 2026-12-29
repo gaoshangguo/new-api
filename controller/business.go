@@ -58,6 +58,10 @@ func balanceLedgerFilterFromQuery(c *gin.Context) (model.BalanceLedgerFilter, er
 	if err != nil {
 		return model.BalanceLedgerFilter{}, err
 	}
+	companyID, err := businessQueryID(c, "company_id")
+	if err != nil {
+		return model.BalanceLedgerFilter{}, err
+	}
 	projectID, err := businessQueryID(c, "project_id")
 	if err != nil {
 		return model.BalanceLedgerFilter{}, err
@@ -78,6 +82,7 @@ func balanceLedgerFilterFromQuery(c *gin.Context) (model.BalanceLedgerFilter, er
 		return model.BalanceLedgerFilter{}, errors.New("start_at must not be after end_at")
 	}
 	return model.BalanceLedgerFilter{
+		CompanyId: companyID,
 		UserId:    userID,
 		ProjectId: projectID,
 		TokenId:   tokenID,
@@ -94,6 +99,7 @@ func businessConsumptionFilterFromQuery(c *gin.Context) (model.BusinessConsumpti
 		return model.BusinessConsumptionFilter{}, err
 	}
 	return model.BusinessConsumptionFilter{
+		CompanyId: ledgerFilter.CompanyId,
 		UserId:    ledgerFilter.UserId,
 		ProjectId: ledgerFilter.ProjectId,
 		TokenId:   ledgerFilter.TokenId,
@@ -113,6 +119,18 @@ func businessQueryUnixTime(c *gin.Context, name string) (int64, error) {
 		return 0, errors.New("invalid " + name)
 	}
 	return unixTime, nil
+}
+
+func businessQueryInt(c *gin.Context, name string) (int, error) {
+	value := strings.TrimSpace(c.Query(name))
+	if value == "" {
+		return 0, nil
+	}
+	parsed, err := strconv.Atoi(value)
+	if err != nil || parsed < 0 {
+		return 0, errors.New("invalid " + name)
+	}
+	return parsed, nil
 }
 
 func businessPageSuccess(c *gin.Context, items interface{}, total int64) {
@@ -538,6 +556,107 @@ func UpdateSalesCustomerMembers(c *gin.Context) {
 	common.ApiSuccess(c, salesCustomerMemberViews(members))
 }
 
+// GetSalesCustomerCredits exposes the wallet-credit history of one assigned
+// customer. A sales user reconciles "did the customer pay?" from the ledger, so
+// the list is the same source the finance queue writes, scoped by company.
+func GetSalesCustomerCredits(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	pageInfo := common.GetPageQuery(c)
+	query := model.DB.Model(&model.ManualCreditRequest{}).
+		Where("company_id = ?", company.Id).Order("id desc")
+	for _, key := range []string{"status", "entry_type"} {
+		if value := strings.TrimSpace(c.Query(key)); value != "" {
+			query = query.Where(key+" = ?", value)
+		}
+	}
+	var total int64
+	if err := query.Count(&total).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	requests := make([]*model.ManualCreditRequest, 0)
+	if err := query.Limit(pageInfo.GetPageSize()).Offset(pageInfo.GetStartIdx()).Find(&requests).Error; err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	businessPageSuccess(c, requests, total)
+}
+
+// CreateSalesCustomerCreditRequest lets the assigned sales user file an
+// adjustment for finance review. It never approves anything: the request is
+// stored as pending so the maker-checker rule still holds, and the company and
+// customer are taken from the assignment instead of the request body so a sales
+// user cannot target a wallet outside their scope.
+func CreateSalesCustomerCreditRequest(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	var input struct {
+		EntryType         string `json:"entry_type"`
+		Amount            int    `json:"amount"`
+		ExternalReference string `json:"external_reference"`
+		Reason            string `json:"reason"`
+		Note              string `json:"note"`
+		ProjectId         int    `json:"project_id"`
+	}
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if input.ProjectId > 0 && !companyOwnsProject(company, input.ProjectId) {
+		common.ApiError(c, errors.New("project does not belong to this customer"))
+		return
+	}
+	request := &model.ManualCreditRequest{
+		CompanyId:         company.Id,
+		UserId:            company.OwnerUserId,
+		ProjectId:         input.ProjectId,
+		EntryType:         input.EntryType,
+		Amount:            input.Amount,
+		ExternalReference: input.ExternalReference,
+		Reason:            input.Reason,
+		Note:              input.Note,
+		CreatedBy:         c.GetInt("id"),
+	}
+	if err := model.CreateManualCreditRequest(request, businessAuditActor(c)); err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	recordManageAuditFor(c, company.OwnerUserId, "sales.customer.credit_request.create", map[string]interface{}{
+		"company_id": company.Id, "request_id": request.Id, "entry_type": request.EntryType, "amount": request.Amount,
+	})
+	common.ApiSuccess(c, request)
+}
+
+// GetSalesCustomerMemberConsumption reports what the customer's members spent
+// from their own wallets. It is informational and deliberately separate from the
+// customer's own usage: member spend never reaches the enterprise balance, budget
+// or statement, so adding it to those figures would overstate what is payable.
+func GetSalesCustomerMemberConsumption(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	days, err := businessQueryInt(c, "days")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	summary, err := model.GetCompanyMemberConsumptionSummary(company.Id, days, 20)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	common.ApiSuccess(c, summary)
+}
+
 func ListCompanyProjects(c *gin.Context) {
 	companyID, err := businessPathID(c, "id")
 	if err != nil {
@@ -791,12 +910,12 @@ func ListManualCreditRequests(c *gin.Context) {
 			query = query.Where(key+" = ?", value)
 		}
 	}
-	for _, key := range []string{"invoice_number", "external_finance_reference", "reconciliation_conclusion"} {
+	for _, key := range []string{"invoice_number", "external_finance_reference", "reconciliation_conclusion", "external_reference"} {
 		if value := strings.TrimSpace(c.Query(key)); value != "" {
 			query = query.Where(key+" LIKE ?", "%"+value+"%")
 		}
 	}
-	for _, key := range []string{"user_id", "company_id", "project_id"} {
+	for _, key := range []string{"user_id", "company_id", "project_id", "created_by", "approved_by"} {
 		id, err := businessQueryID(c, key)
 		if err != nil {
 			common.ApiError(c, err)
@@ -805,6 +924,29 @@ func ListManualCreditRequests(c *gin.Context) {
 		if id > 0 {
 			query = query.Where(key+" = ?", id)
 		}
+	}
+	// The history view reconciles a period, so the queue must be filterable by
+	// time like the ledger exports; without it an accountant can only page
+	// through every adjustment ever written.
+	startAt, err := businessQueryUnixTime(c, "start_at")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	endAt, err := businessQueryUnixTime(c, "end_at")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if startAt > 0 && endAt > 0 && startAt > endAt {
+		common.ApiError(c, errors.New("start_at must not be after end_at"))
+		return
+	}
+	if startAt > 0 {
+		query = query.Where("created_at >= ?", startAt)
+	}
+	if endAt > 0 {
+		query = query.Where("created_at <= ?", endAt)
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -946,6 +1088,27 @@ func ListBalanceLedgers(c *gin.Context) {
 		return
 	}
 	businessPageSuccess(c, ledgers, total)
+}
+
+func ListBusinessConsumptions(c *gin.Context) {
+	filter, err := businessConsumptionFilterFromQuery(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	companyID, err := businessQueryID(c, "company_id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	filter.CompanyId = companyID
+	pageInfo := common.GetPageQuery(c)
+	records, total, err := model.ListBusinessConsumptions(filter, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	businessPageSuccess(c, records, total)
 }
 
 func ExportBalanceLedgers(c *gin.Context) {

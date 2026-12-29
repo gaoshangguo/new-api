@@ -17,17 +17,23 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueryClient } from '@tanstack/react-query'
-import { Download, FileDown, Plus } from 'lucide-react'
+import { Download, FileDown, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { SectionPageLayout } from '@/components/layout/components/section-page-layout'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { hasPermission } from '@/lib/admin-permissions'
 import { useAuthStore } from '@/stores/auth-store'
 
 import { USER_ROLE } from '../users/constants'
-
+import {
+  FinanceAdjustmentHistory,
+  FinanceConsumptionTable,
+  FinanceLedgerTable,
+  OpeningBalanceDialog,
+} from './components/finance-ledger-panels'
 import { LedgerExportDialog } from './components/ledger-export-dialog'
 import { ManualCreditQueue } from './components/manual-credit-queue'
 import { ManualCreditRequestDialog } from './components/manual-credit-request-dialog'
@@ -42,6 +48,7 @@ export function FinanceManualCreditsPage() {
   const currentUser = useAuthStore((state) => state.auth.user)
   const queryClient = useQueryClient()
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false)
+  const [isOpeningBalanceOpen, setIsOpeningBalanceOpen] = useState(false)
   const [isLedgerExportOpen, setIsLedgerExportOpen] = useState(false)
   const [isConsumptionExportOpen, setIsConsumptionExportOpen] = useState(false)
   const canCreate = hasPermission(
@@ -79,6 +86,16 @@ export function FinanceManualCreditsPage() {
             <FileDown className='size-4' />
             {t('Export consumption')}
           </Button>
+          {currentUser?.role === USER_ROLE.ROOT ? (
+            <Button
+              size='sm'
+              variant='outline'
+              onClick={() => setIsOpeningBalanceOpen(true)}
+            >
+              <Wallet className='size-4' />
+              {t('Opening balance')}
+            </Button>
+          ) : null}
           {canCreate ? (
             <Button size='sm' onClick={() => setIsCreateDialogOpen(true)}>
               <Plus className='size-4' />
@@ -87,10 +104,33 @@ export function FinanceManualCreditsPage() {
           ) : null}
         </SectionPageLayout.Actions>
         <SectionPageLayout.Content>
-          <ManualCreditQueue
-            canApprove={canApprove}
-            canEscalate={canEscalate}
-          />
+          <Tabs defaultValue='pending' className='min-h-0'>
+            <TabsList>
+              <TabsTrigger value='pending'>{t('Pending review')}</TabsTrigger>
+              <TabsTrigger value='history'>
+                {t('Adjustment history')}
+              </TabsTrigger>
+              <TabsTrigger value='ledger'>{t('Ledger')}</TabsTrigger>
+              <TabsTrigger value='consumption'>{t('Consumption')}</TabsTrigger>
+            </TabsList>
+            <TabsContent value='pending'>
+              <ManualCreditQueue
+                canApprove={canApprove}
+                canEscalate={canEscalate}
+              />
+            </TabsContent>
+            {/* The pending queue only lists open requests, so approved and
+                rejected adjustments had no screen at all. */}
+            <TabsContent value='history'>
+              <FinanceAdjustmentHistory />
+            </TabsContent>
+            <TabsContent value='ledger'>
+              <FinanceLedgerTable canReverse={canCreate} />
+            </TabsContent>
+            <TabsContent value='consumption'>
+              <FinanceConsumptionTable />
+            </TabsContent>
+          </Tabs>
         </SectionPageLayout.Content>
       </SectionPageLayout>
       {/* SectionPageLayout renders only its four slots and drops anything else,
@@ -101,6 +141,18 @@ export function FinanceManualCreditsPage() {
         onCreated={() => {
           void queryClient.invalidateQueries({
             queryKey: FINANCE_MANUAL_CREDIT_QUERY_KEY,
+          })
+          void queryClient.invalidateQueries({
+            queryKey: ['finance', 'manual-credits', 'history'],
+          })
+        }}
+      />
+      <OpeningBalanceDialog
+        open={isOpeningBalanceOpen}
+        onOpenChange={setIsOpeningBalanceOpen}
+        onSaved={() => {
+          void queryClient.invalidateQueries({
+            queryKey: ['finance', 'ledger'],
           })
         }}
       />

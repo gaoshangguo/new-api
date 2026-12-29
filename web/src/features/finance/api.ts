@@ -21,12 +21,14 @@ import { api } from '@/lib/api'
 import type {
   ApiResponse,
   BalanceLedger,
+  ConsumptionRecord,
   CreateManualCreditPayload,
   ManualCreditList,
   ManualCreditRequest,
 } from './types'
 
 const manualCreditsPath = '/api/business/finance/manual-credits'
+const financePath = '/api/business/finance'
 
 export async function getManualCreditRequests(): Promise<
   ApiResponse<ManualCreditList>
@@ -55,9 +57,12 @@ export async function approveEscalatedManualCreditRequest(
   id: number,
   reason: string
 ): Promise<ApiResponse<BalanceLedger>> {
-  const response = await api.post(`${manualCreditsPath}/${id}/approve-escalation`, {
-    reason,
-  })
+  const response = await api.post(
+    `${manualCreditsPath}/${id}/approve-escalation`,
+    {
+      reason,
+    }
+  )
   return response.data
 }
 
@@ -72,6 +77,7 @@ export async function rejectManualCreditRequest(
 }
 
 export type BalanceLedgerExportFilters = {
+  company_id?: number
   user_id?: number
   project_id?: number
   token_id?: number
@@ -79,6 +85,109 @@ export type BalanceLedgerExportFilters = {
   model_name?: string
   start_at?: number
   end_at?: number
+}
+
+export type FinancePage<T> = {
+  items: T[]
+  total: number
+}
+
+function financePageResult<T>(
+  response: ApiResponse<FinancePage<T> | T[]>
+): FinancePage<T> {
+  if (!response.success) {
+    throw new Error(response.message || 'Finance request failed')
+  }
+  const data = response.data
+  if (Array.isArray(data)) return { items: data, total: data.length }
+  return { items: data?.items ?? [], total: data?.total ?? 0 }
+}
+
+// The ledger and consumption lists are the audit view of the two projections the
+// platform writes for enterprise customers. Both are filtered by company so an
+// accountant can reconcile one customer without exporting everything.
+export async function getBalanceLedgers(
+  filters: BalanceLedgerExportFilters,
+  page: number,
+  pageSize: number
+): Promise<FinancePage<BalanceLedger>> {
+  const response = await api.get<ApiResponse<FinancePage<BalanceLedger>>>(
+    '/api/business/finance/ledger',
+    { params: { ...filters, p: page, page_size: pageSize } }
+  )
+  return financePageResult(response.data)
+}
+
+export async function getBusinessConsumptions(
+  filters: BalanceLedgerExportFilters,
+  page: number,
+  pageSize: number
+): Promise<FinancePage<ConsumptionRecord>> {
+  const response = await api.get<ApiResponse<FinancePage<ConsumptionRecord>>>(
+    '/api/business/finance/consumption',
+    { params: { ...filters, p: page, page_size: pageSize } }
+  )
+  return financePageResult(response.data)
+}
+
+export type ManualCreditFilters = {
+  company_id?: number
+  user_id?: number
+  project_id?: number
+  status?: string
+  entry_type?: string
+  external_reference?: string
+  start_at?: number
+  end_at?: number
+}
+
+export async function getManualCreditRequestPage(
+  filters: ManualCreditFilters,
+  page: number,
+  pageSize: number
+): Promise<FinancePage<ManualCreditRequest>> {
+  const response = await api.get<ApiResponse<ManualCreditList>>(
+    manualCreditsPath,
+    {
+      params: { ...filters, p: page, page_size: pageSize },
+    }
+  )
+  if (!response.data.success) {
+    throw new Error(
+      response.data.message || 'Adjustment request operation failed'
+    )
+  }
+  const data = response.data.data
+  if (Array.isArray(data)) return { items: data, total: data.length }
+  return {
+    items: data?.items ?? data?.records ?? [],
+    total: data?.total ?? 0,
+  }
+}
+
+// A ledger entry cannot be edited, so a wrong one is corrected by filing a
+// reversal request that a second user approves.
+export async function reverseBalanceLedger(
+  ledgerId: number,
+  reason: string
+): Promise<ApiResponse<ManualCreditRequest>> {
+  const response = await api.post(`${financePath}/ledger/${ledgerId}/reverse`, {
+    reason,
+  })
+  return response.data
+}
+
+// The opening balance is a zero-delta snapshot that anchors reconciliation from
+// the cut-over moment; it is idempotent per company on the backend.
+export async function initializeOpeningBalance(
+  companyId: number,
+  reason: string
+): Promise<ApiResponse<BalanceLedger>> {
+  const response = await api.post(
+    `${financePath}/companies/${companyId}/opening-balance`,
+    { reason }
+  )
+  return response.data
 }
 
 export async function exportBalanceLedgers(

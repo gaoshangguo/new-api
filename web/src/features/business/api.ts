@@ -38,6 +38,8 @@ import {
   type SalesUsageLog,
   type BusinessFollowUp,
   type SalesProjectReminder,
+  type SalesMemberConsumptionSummary,
+  type SalesCreditRequest,
 } from './types'
 
 function responseData<T>(response: ApiResponse<T>): T {
@@ -99,7 +101,12 @@ export async function createSalesCustomerFollowUp(
 
 export async function updateSalesCustomerFollowUp(
   followUpId: number,
-  payload: { title: string; note?: string; status: 'open' | 'done'; due_at?: number }
+  payload: {
+    title: string
+    note?: string
+    status: 'open' | 'done'
+    due_at?: number
+  }
 ): Promise<BusinessFollowUp> {
   const response = await api.put<ApiResponse<BusinessFollowUp>>(
     `/api/business/sales/follow-ups/${followUpId}`,
@@ -108,11 +115,12 @@ export async function updateSalesCustomerFollowUp(
   return responseData(response.data)
 }
 
-export async function getSalesCustomerReminders(): Promise<SalesProjectReminder[]> {
-  const response = await api.get<ApiResponse<BusinessPage<SalesProjectReminder>>>(
-    '/api/business/sales/reminders',
-    { params: { p: 1, page_size: 50 } }
-  )
+export async function getSalesCustomerReminders(): Promise<
+  SalesProjectReminder[]
+> {
+  const response = await api.get<
+    ApiResponse<BusinessPage<SalesProjectReminder>>
+  >('/api/business/sales/reminders', { params: { p: 1, page_size: 50 } })
   return getBusinessItems(responseData(response.data))
 }
 
@@ -307,6 +315,50 @@ export async function updateSalesCustomerProfile(
   return responseData(response.data)
 }
 
+export async function getSalesCustomerMemberConsumption(
+  companyId: number,
+  days = 30
+): Promise<SalesMemberConsumptionSummary> {
+  const response = await api.get<ApiResponse<SalesMemberConsumptionSummary>>(
+    `/api/business/sales/customers/${companyId}/member-consumption`,
+    { params: { days } }
+  )
+  return responseData(response.data)
+}
+
+export async function getSalesCustomerCredits(
+  companyId: number,
+  page: number,
+  pageSize: number
+): Promise<{ items: SalesCreditRequest[]; total: number }> {
+  const response = await api.get<ApiResponse<BusinessPage<SalesCreditRequest>>>(
+    `/api/business/sales/customers/${companyId}/credits`,
+    { params: { p: page, page_size: pageSize } }
+  )
+  const data = responseData(response.data)
+  return { items: getBusinessItems(data), total: data.total ?? 0 }
+}
+
+// A sales user files the request; finance still approves it, so this only ever
+// creates a pending row inside the caller's assigned customer.
+export async function createSalesCustomerCreditRequest(
+  companyId: number,
+  payload: {
+    entry_type: string
+    amount: number
+    external_reference: string
+    reason: string
+    note: string
+    project_id?: number
+  }
+): Promise<SalesCreditRequest> {
+  const response = await api.post<ApiResponse<SalesCreditRequest>>(
+    `/api/business/sales/customers/${companyId}/credits`,
+    payload
+  )
+  return responseData(response.data)
+}
+
 export async function getBusinessOperationsOverview(): Promise<BusinessOperationsOverview> {
   const response = await api.get<ApiResponse<BusinessOperationsOverview>>(
     '/api/business/operations/overview'
@@ -314,35 +366,39 @@ export async function getBusinessOperationsOverview(): Promise<BusinessOperation
   return responseData(response.data)
 }
 
-export async function getPlatformReadOnlyUsers(): Promise<PlatformReadOnlyUser[]> {
-  const response = await api.get<ApiResponse<BusinessPage<PlatformReadOnlyUser>>>(
-    '/api/business/operations/users',
-    { params: { p: 1, page_size: 10 } }
-  )
+export async function getPlatformReadOnlyUsers(): Promise<
+  PlatformReadOnlyUser[]
+> {
+  const response = await api.get<
+    ApiResponse<BusinessPage<PlatformReadOnlyUser>>
+  >('/api/business/operations/users', { params: { p: 1, page_size: 10 } })
   return getBusinessItems(responseData(response.data))
 }
 
-export async function getPlatformReadOnlyLedger(): Promise<PlatformReadOnlyLedgerEntry[]> {
-  const response = await api.get<ApiResponse<BusinessPage<PlatformReadOnlyLedgerEntry>>>(
-    '/api/business/operations/ledger',
-    { params: { p: 1, page_size: 10 } }
-  )
+export async function getPlatformReadOnlyLedger(): Promise<
+  PlatformReadOnlyLedgerEntry[]
+> {
+  const response = await api.get<
+    ApiResponse<BusinessPage<PlatformReadOnlyLedgerEntry>>
+  >('/api/business/operations/ledger', { params: { p: 1, page_size: 10 } })
   return getBusinessItems(responseData(response.data))
 }
 
-export async function getPlatformReadOnlyConsumptions(): Promise<PlatformReadOnlyConsumption[]> {
-  const response = await api.get<ApiResponse<BusinessPage<PlatformReadOnlyConsumption>>>(
-    '/api/business/operations/consumption',
-    { params: { p: 1, page_size: 10 } }
-  )
+export async function getPlatformReadOnlyConsumptions(): Promise<
+  PlatformReadOnlyConsumption[]
+> {
+  const response = await api.get<
+    ApiResponse<BusinessPage<PlatformReadOnlyConsumption>>
+  >('/api/business/operations/consumption', { params: { p: 1, page_size: 10 } })
   return getBusinessItems(responseData(response.data))
 }
 
-export async function getPlatformReadOnlyAdjustments(): Promise<PlatformReadOnlyAdjustment[]> {
-  const response = await api.get<ApiResponse<BusinessPage<PlatformReadOnlyAdjustment>>>(
-    '/api/business/operations/adjustments',
-    { params: { p: 1, page_size: 10 } }
-  )
+export async function getPlatformReadOnlyAdjustments(): Promise<
+  PlatformReadOnlyAdjustment[]
+> {
+  const response = await api.get<
+    ApiResponse<BusinessPage<PlatformReadOnlyAdjustment>>
+  >('/api/business/operations/adjustments', { params: { p: 1, page_size: 10 } })
   return getBusinessItems(responseData(response.data))
 }
 
@@ -367,10 +423,13 @@ export async function createBusinessProject(
   companyId: number,
   payload: BusinessProjectMutation
 ) {
-  const response = await api.post<ApiResponse<unknown>>('/api/business/projects', {
-    ...payload,
-    company_id: companyId,
-  })
+  const response = await api.post<ApiResponse<unknown>>(
+    '/api/business/projects',
+    {
+      ...payload,
+      company_id: companyId,
+    }
+  )
   return response.data
 }
 
@@ -419,9 +478,9 @@ export async function getBusinessProjectSummary(
 }
 
 export async function getBusinessProjectTokens(projectId: number) {
-  const response = await api.get<ApiResponse<Array<{ id: number; name: string }>>>(
-    `/api/business/projects/${projectId}/tokens`
-  )
+  const response = await api.get<
+    ApiResponse<Array<{ id: number; name: string }>>
+  >(`/api/business/projects/${projectId}/tokens`)
   return response.data.data
 }
 
@@ -434,9 +493,9 @@ export type BusinessProjectTokenCandidate = {
 }
 
 export async function getBusinessProjectTokenCandidates(projectId: number) {
-  const response = await api.get<
-    ApiResponse<BusinessProjectTokenCandidate[]>
-  >(`/api/business/projects/${projectId}/token-candidates`)
+  const response = await api.get<ApiResponse<BusinessProjectTokenCandidate[]>>(
+    `/api/business/projects/${projectId}/token-candidates`
+  )
   return response.data.data
 }
 
@@ -468,10 +527,7 @@ export async function unbindBusinessProjectToken(
   return response.data
 }
 
-export async function deleteBusinessProject(
-  projectId: number,
-  reason: string
-) {
+export async function deleteBusinessProject(projectId: number, reason: string) {
   const response = await api.delete<ApiResponse<unknown>>(
     `/api/business/projects/${projectId}`,
     { data: { reason } }
@@ -479,10 +535,7 @@ export async function deleteBusinessProject(
   return response.data
 }
 
-export async function deleteBusinessCompany(
-  companyId: number,
-  reason: string
-) {
+export async function deleteBusinessCompany(companyId: number, reason: string) {
   const response = await api.delete<ApiResponse<unknown>>(
     `/api/business/companies/${companyId}`,
     { data: { reason } }

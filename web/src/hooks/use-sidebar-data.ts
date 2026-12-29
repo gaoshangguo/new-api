@@ -57,13 +57,18 @@ import { useAuthStore } from '@/stores/auth-store'
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
   const currentUser = useAuthStore((state) => state.auth.user)
-  const canAccessBusinessWorkbench =
-    BUSINESS_WORKBENCH_READ_RESOURCES.some((resource) =>
+  const canAccessBusinessWorkbench = BUSINESS_WORKBENCH_READ_RESOURCES.some(
+    (resource) =>
       hasPermission(currentUser, resource, BUSINESS_PERMISSION_ACTIONS.READ)
-    )
+  )
   const canReadVouchers = hasPermission(
     currentUser,
     BUSINESS_PERMISSION_RESOURCES.VOUCHER,
+    BUSINESS_PERMISSION_ACTIONS.READ
+  )
+  const canReadFinance = hasPermission(
+    currentUser,
+    BUSINESS_PERMISSION_RESOURCES.FINANCE,
     BUSINESS_PERMISSION_ACTIONS.READ
   )
 
@@ -169,6 +174,18 @@ export function useSidebarData(): SidebarData {
                         title: t('Rebate vouchers'),
                         url: '/finance/vouchers',
                         icon: TicketPercent,
+                      },
+                    ]
+                  : []),
+                // The finance workspace holds the adjustment queue, the ledger and
+                // the consumption list; without an entry it was only reachable
+                // through a card on the workbench.
+                ...(canReadFinance
+                  ? [
+                      {
+                        title: t('Balance adjustments'),
+                        url: '/finance/manual-credits',
+                        icon: Wallet,
                       },
                     ]
                   : []),

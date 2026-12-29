@@ -1242,14 +1242,24 @@ func ManageUser(c *gin.Context) {
 		}
 		user.Role = common.RoleCommonUser
 	case "add_quota":
-		// 企业客户也允许后台直接调额度，不强制走财务调整单流程。
+		// 企业客户也允许后台直接调额度，不强制走财务调整单流程，但每一笔都
+		// 必须落账本与调账记录：否则额度动了、账本没动，财务导出、对账单和
+		// 销售的「近 30 天入账」都查不到这笔钱。
+		operatorId := c.GetInt("id")
 		switch req.Mode {
 		case "add":
 			if req.Value <= 0 {
 				common.ApiErrorI18n(c, i18n.MsgUserQuotaChangeZero)
 				return
 			}
-			if err := model.IncreaseUserQuota(user.Id, req.Value, true); err != nil {
+			if _, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
+				UserId:            user.Id,
+				Delta:             req.Value,
+				ExternalReference: fmt.Sprintf("admin-quota-add:%d:%d", operatorId, time.Now().UnixNano()),
+				Reason:            "administrator quota increase",
+				Note:              fmt.Sprintf("user management add quota by admin %d", operatorId),
+				Actor:             businessAuditActor(c),
+			}); err != nil {
 				common.ApiError(c, err)
 				return
 			}
@@ -1261,7 +1271,14 @@ func ManageUser(c *gin.Context) {
 				common.ApiErrorI18n(c, i18n.MsgUserQuotaChangeZero)
 				return
 			}
-			if err := model.DecreaseUserQuota(user.Id, req.Value, true); err != nil {
+			if _, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
+				UserId:            user.Id,
+				Delta:             -req.Value,
+				ExternalReference: fmt.Sprintf("admin-quota-subtract:%d:%d", operatorId, time.Now().UnixNano()),
+				Reason:            "administrator quota decrease",
+				Note:              fmt.Sprintf("user management subtract quota by admin %d", operatorId),
+				Actor:             businessAuditActor(c),
+			}); err != nil {
 				common.ApiError(c, err)
 				return
 			}
@@ -1273,13 +1290,23 @@ func ManageUser(c *gin.Context) {
 				common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 				return
 			}
-			oldQuota := user.Quota
-			if err := model.DB.Model(&model.User{}).Where("id = ?", user.Id).Update("quota", req.Value).Error; err != nil {
+			target := req.Value
+			// The target is passed explicitly instead of a delta computed from the
+			// quota read before the wallet lock: a concurrent charge in between would
+			// otherwise leave the wallet at something other than the requested value.
+			if _, err := model.ApplyDirectQuotaAdjustment(model.DirectQuotaAdjustmentParams{
+				UserId:            user.Id,
+				TargetQuota:       &target,
+				ExternalReference: fmt.Sprintf("admin-quota-override:%d:%d", operatorId, time.Now().UnixNano()),
+				Reason:            "administrator quota override",
+				Note:              fmt.Sprintf("user management override quota by admin %d", operatorId),
+				Actor:             businessAuditActor(c),
+			}); err != nil {
 				common.ApiError(c, err)
 				return
 			}
 			recordManageAuditFor(c, user.Id, "user.quota_override", map[string]interface{}{
-				"from": logger.LogQuota(oldQuota),
+				"from": logger.LogQuota(user.Quota),
 				"to":   logger.LogQuota(req.Value),
 			})
 		default:

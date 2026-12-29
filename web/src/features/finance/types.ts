@@ -50,6 +50,7 @@ export type ManualAdjustmentEntryType =
 
 export type ManualCreditRequest = {
   id: number
+  company_id?: number
   user_id: number
   project_id?: number | null
   entry_type: ManualAdjustmentEntryType
@@ -85,6 +86,7 @@ export type ManualCreditList =
     }
 
 export type CreateManualCreditPayload = {
+  company_id?: number
   user_id: number
   project_id?: number
   entry_type: ManualAdjustmentEntryType
@@ -112,7 +114,10 @@ export type BalanceLedger = {
   balance_after: number
   frozen_before: number
   frozen_after: number
-  entry_type: ManualAdjustmentEntryType
+  // Entry types are a backend vocabulary (see LedgerEntry* in model/business.go)
+  // and are wider than the five manual adjustment kinds, so the list view must
+  // not narrow this to ManualAdjustmentEntryType.
+  entry_type: string
   reference_type: string
   reference_id: number
   external_reference: string
@@ -124,6 +129,19 @@ export type BalanceLedger = {
   created_by: number
   approved_by: number
   reverses_ledger_id: number
+  created_at: number
+}
+
+export type ConsumptionRecord = {
+  id: number
+  company_id: number
+  user_id?: number
+  project_id: number
+  token_id: number
+  quota: number
+  voucher_quota: number
+  paid_quota: number
+  model_name: string
   created_at: number
 }
 

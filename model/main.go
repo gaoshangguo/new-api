@@ -302,7 +302,7 @@ func migrateDB() error {
 		&UserLowBalanceState{},
 		&CasbinRule{},
 		&AuthzRole{},
-		&Company{}, &BusinessProject{}, &CustomerAssignment{}, &CompanyMember{}, &SalesAccountProfile{}, &BalanceLedger{}, &BusinessConsumption{}, &BusinessProjectBudgetReservation{}, &BusinessProjectReminder{}, &ManualCreditRequest{}, &BusinessAuditEvent{}, &BusinessAnnouncement{}, &BusinessFollowUp{}, &VoucherGrant{}, &UserVoucher{}, &VoucherRedemption{}, &BillingStatement{}, &PriceVersion{}, &ModelAlias{}, &PlatformAlertRule{}, &PlatformAlertEvent{},
+		&Company{}, &BusinessProject{}, &CustomerAssignment{}, &CompanyMember{}, &SalesAccountProfile{}, &BalanceLedger{}, &BusinessConsumption{}, &BusinessMemberConsumption{}, &BusinessProjectBudgetReservation{}, &BusinessProjectReminder{}, &ManualCreditRequest{}, &BusinessAuditEvent{}, &BusinessAnnouncement{}, &BusinessFollowUp{}, &VoucherGrant{}, &UserVoucher{}, &VoucherRedemption{}, &BillingStatement{}, &PriceVersion{}, &ModelAlias{}, &PlatformAlertRule{}, &PlatformAlertEvent{},
 	)
 	if err != nil {
 		return err
@@ -389,7 +389,7 @@ func migrateDBFast() error {
 		{&SystemTaskLock{}, "SystemTaskLock"},
 		{&UserNotification{}, "UserNotification"},
 		{&UserLowBalanceState{}, "UserLowBalanceState"},
-		{&Company{}, "Company"}, {&BusinessProject{}, "BusinessProject"}, {&CustomerAssignment{}, "CustomerAssignment"}, {&CompanyMember{}, "CompanyMember"}, {&SalesAccountProfile{}, "SalesAccountProfile"}, {&BalanceLedger{}, "BalanceLedger"}, {&BusinessConsumption{}, "BusinessConsumption"}, {&BusinessProjectBudgetReservation{}, "BusinessProjectBudgetReservation"}, {&BusinessProjectReminder{}, "BusinessProjectReminder"}, {&ManualCreditRequest{}, "ManualCreditRequest"}, {&BusinessAuditEvent{}, "BusinessAuditEvent"}, {&BusinessAnnouncement{}, "BusinessAnnouncement"}, {&BusinessFollowUp{}, "BusinessFollowUp"}, {&VoucherGrant{}, "VoucherGrant"}, {&UserVoucher{}, "UserVoucher"}, {&VoucherRedemption{}, "VoucherRedemption"}, {&BillingStatement{}, "BillingStatement"}, {&PriceVersion{}, "PriceVersion"}, {&ModelAlias{}, "ModelAlias"}, {&PlatformAlertRule{}, "PlatformAlertRule"}, {&PlatformAlertEvent{}, "PlatformAlertEvent"},
+		{&Company{}, "Company"}, {&BusinessProject{}, "BusinessProject"}, {&CustomerAssignment{}, "CustomerAssignment"}, {&CompanyMember{}, "CompanyMember"}, {&SalesAccountProfile{}, "SalesAccountProfile"}, {&BalanceLedger{}, "BalanceLedger"}, {&BusinessConsumption{}, "BusinessConsumption"}, {&BusinessMemberConsumption{}, "BusinessMemberConsumption"}, {&BusinessProjectBudgetReservation{}, "BusinessProjectBudgetReservation"}, {&BusinessProjectReminder{}, "BusinessProjectReminder"}, {&ManualCreditRequest{}, "ManualCreditRequest"}, {&BusinessAuditEvent{}, "BusinessAuditEvent"}, {&BusinessAnnouncement{}, "BusinessAnnouncement"}, {&BusinessFollowUp{}, "BusinessFollowUp"}, {&VoucherGrant{}, "VoucherGrant"}, {&UserVoucher{}, "UserVoucher"}, {&VoucherRedemption{}, "VoucherRedemption"}, {&BillingStatement{}, "BillingStatement"}, {&PriceVersion{}, "PriceVersion"}, {&ModelAlias{}, "ModelAlias"}, {&PlatformAlertRule{}, "PlatformAlertRule"}, {&PlatformAlertEvent{}, "PlatformAlertEvent"},
 	}
 	// 动态计算migration数量，确保errChan缓冲区足够大
 	errChan := make(chan error, len(migrations))

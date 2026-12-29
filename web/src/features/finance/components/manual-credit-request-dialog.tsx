@@ -81,7 +81,9 @@ export function ManualCreditRequestDialog(
     {
       value: 'manual_debit',
       label: t('Manual debit'),
-      description: t("Deduct the amount from the customer's available balance."),
+      description: t(
+        "Deduct the amount from the customer's available balance."
+      ),
     },
     {
       value: 'compensation',
@@ -118,6 +120,7 @@ export function ManualCreditRequestDialog(
       const result = await createManualCreditRequest({
         entry_type: values.entry_type,
         user_id: values.user_id,
+        company_id: values.company_id,
         project_id: values.project_id,
         amount: values.amount,
         external_reference: values.external_reference,
@@ -130,7 +133,9 @@ export function ManualCreditRequestDialog(
           values.reconciliation_conclusion?.trim() || undefined,
       })
       if (!result.success) {
-        throw new Error(result.message || t('Adjustment request operation failed'))
+        throw new Error(
+          result.message || t('Adjustment request operation failed')
+        )
       }
 
       toast.success(t('Adjustment request created'))
@@ -191,12 +196,16 @@ export function ManualCreditRequestDialog(
                   items={adjustmentTypeOptions}
                   value={field.value}
                   onValueChange={(value) => {
-                    if (value) field.onChange(value as ManualAdjustmentEntryType)
+                    if (value) {
+                      field.onChange(value as ManualAdjustmentEntryType)
+                    }
                   }}
                 >
                   <FormControl>
                     <SelectTrigger>
-                      <SelectValue placeholder={t('Select an adjustment type')} />
+                      <SelectValue
+                        placeholder={t('Select an adjustment type')}
+                      />
                     </SelectTrigger>
                   </FormControl>
                   <SelectContent alignItemWithTrigger={false}>
@@ -237,6 +246,36 @@ export function ManualCreditRequestDialog(
                     }
                   />
                 </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+          <FormField
+            control={form.control}
+            name='company_id'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Enterprise ID (optional)')}</FormLabel>
+                <FormControl>
+                  <Input
+                    type='number'
+                    min='1'
+                    inputMode='numeric'
+                    value={field.value ?? ''}
+                    onChange={(event) =>
+                      field.onChange(
+                        event.target.value === ''
+                          ? undefined
+                          : Number(event.target.value)
+                      )
+                    }
+                  />
+                </FormControl>
+                <FormDescription>
+                  {t(
+                    'Leave empty to use the customer only enterprise. Required when the customer owns several.'
+                  )}
+                </FormDescription>
                 <FormMessage />
               </FormItem>
             )}
@@ -305,7 +344,9 @@ export function ManualCreditRequestDialog(
                   <Input {...field} />
                 </FormControl>
                 <FormDescription>
-                  {t('Use an external order number or bank transaction reference.')}
+                  {t(
+                    'Use an external order number or bank transaction reference.'
+                  )}
                 </FormDescription>
                 <FormMessage />
               </FormItem>

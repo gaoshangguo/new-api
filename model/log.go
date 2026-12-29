@@ -388,6 +388,18 @@ func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams)
 	}); err != nil {
 		common.SysError("failed to record business consumption: " + err.Error())
 	}
+	// Member usage is a separate projection: it never reaches the enterprise
+	// balance, budget or statement, because a member pays from their own wallet.
+	if err := RecordBusinessMemberConsumption(RecordBusinessMemberConsumptionParams{
+		RequestId: requestId,
+		UserId:    userId,
+		TokenId:   params.TokenId,
+		Quota:     params.Quota,
+		ModelName: params.ModelName,
+		CreatedAt: createdAt,
+	}); err != nil {
+		common.SysError("failed to record business member consumption: " + err.Error())
+	}
 
 	if !common.LogConsumeEnabled {
 		return
