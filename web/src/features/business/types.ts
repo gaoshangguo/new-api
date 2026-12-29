@@ -158,8 +158,10 @@ export type SalesMemberConsumptionSummary = {
   }>
 }
 
-// A sales user can see the credit history of an assigned customer and file a new
-// adjustment, but only finance can approve it.
+// A sales user can see the review state of the adjustments they filed and the
+// ones finance recorded, plus the amount/type/reference. The accounting note,
+// invoice fields, reconciliation conclusion and reviewer ids stay in the finance
+// workspace, so they are deliberately absent here.
 export type SalesCreditRequest = {
   id: number
   company_id: number
@@ -169,7 +171,6 @@ export type SalesCreditRequest = {
   amount: number
   external_reference: string
   reason: string
-  note?: string
   status: string
   created_at: number
 }

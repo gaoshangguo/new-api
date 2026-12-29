@@ -57,3 +57,42 @@ func TestSalesCustomerLedgerReturnsNarrowProjection(t *testing.T) {
 		assert.NotContains(t, body, leaked, "sales projection leaked %s", leaked)
 	}
 }
+
+// The sales adjustment list must not carry the finance-only fields either: the
+// same narrow-projection rule applies to the queue view, not just the ledger.
+func TestSalesCustomerCreditsReturnNarrowProjection(t *testing.T) {
+	db := setupSalesMemberTestDB(t)
+	sales := createSalesMemberTestUser(t, db, 90, "credits-sales", authz.BusinessRoleSalesSupervisor)
+	owner := createSalesMemberTestUser(t, db, 91, "credits-owner", "")
+	company := &model.Company{Name: "Credits Co", OwnerUserId: owner.Id}
+	require.NoError(t, db.Create(company).Error)
+	_, err := model.AssignCustomer(company.Id, sales.Id, "handoff", model.BusinessActor{
+		UserId: 1, Username: "root", RoleSnapshot: "system:100", IP: "127.0.0.1",
+	})
+	require.NoError(t, err)
+	require.NoError(t, db.Create(&model.ManualCreditRequest{
+		CompanyId: company.Id, UserId: owner.Id, EntryType: model.LedgerEntryManualCredit,
+		Amount: 300, ExternalReference: "credits-ext-1", Reason: "bank transfer",
+		Note: "finance-only note", InvoiceNumber: "INV-HIDDEN",
+		ExternalFinanceReference: "FIN-HIDDEN", ReconciliationConclusion: "RECON-HIDDEN",
+		Status: model.ManualAdjustmentStatusPending, CreatedBy: 1,
+	}).Error)
+
+	rec := httptest.NewRecorder()
+	ctx, _ := gin.CreateTestContext(rec)
+	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/business/sales/customers/1/credits", nil)
+	ctx.Params = gin.Params{{Key: "id", Value: strconv.Itoa(company.Id)}}
+	ctx.Set("id", sales.Id)
+	ctx.Set("username", "credits-sales")
+	ctx.Set("role", 1)
+	GetSalesCustomerCredits(ctx)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+
+	assert.Contains(t, body, "credits-ext-1")
+	assert.Contains(t, body, "bank transfer")
+	assert.Contains(t, body, `"status":"pending"`)
+	for _, leaked := range []string{"finance-only note", "INV-HIDDEN", "FIN-HIDDEN", "RECON-HIDDEN", `"note"`, `"invoice_number"`, `"created_by"`, `"approved_by"`} {
+		assert.NotContains(t, body, leaked, "sales credit projection leaked %s", leaked)
+	}
+}

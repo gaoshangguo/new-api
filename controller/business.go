@@ -635,9 +635,12 @@ func salesLedgerViews(ledgers []*model.BalanceLedger) []salesLedgerView {
 	return views
 }
 
-// GetSalesCustomerCredits exposes the wallet-credit history of one assigned
-// customer. A sales user reconciles "did the customer pay?" from the ledger, so
-// the list is the same source the finance queue writes, scoped by company.
+// GetSalesCustomerCredits exposes the review history of one assigned customer.
+// A sales user needs to know whether their filed request is pending, approved or
+// rejected — and the amount/type/reference — but the accounting note, invoice
+// number, external finance reference, reconciliation conclusion and the reviewer
+// ids belong to the finance workspace (see the projection comment above
+// salesCustomerView).
 func GetSalesCustomerCredits(c *gin.Context) {
 	company, err := scopedSalesCompany(c)
 	if err != nil {
@@ -662,7 +665,42 @@ func GetSalesCustomerCredits(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	businessPageSuccess(c, requests, total)
+	businessPageSuccess(c, salesCreditRequestViews(requests), total)
+}
+
+type salesCreditRequestView struct {
+	Id                int    `json:"id"`
+	CompanyId         int    `json:"company_id"`
+	UserId            int    `json:"user_id"`
+	ProjectId         int    `json:"project_id"`
+	EntryType         string `json:"entry_type"`
+	Amount            int    `json:"amount"`
+	ExternalReference string `json:"external_reference"`
+	Reason            string `json:"reason"`
+	Status            string `json:"status"`
+	CreatedAt         int64  `json:"created_at"`
+}
+
+func salesCreditRequestViews(requests []*model.ManualCreditRequest) []salesCreditRequestView {
+	views := make([]salesCreditRequestView, 0, len(requests))
+	for _, request := range requests {
+		if request == nil {
+			continue
+		}
+		views = append(views, salesCreditRequestView{
+			Id:                request.Id,
+			CompanyId:         request.CompanyId,
+			UserId:            request.UserId,
+			ProjectId:         request.ProjectId,
+			EntryType:         request.EntryType,
+			Amount:            request.Amount,
+			ExternalReference: request.ExternalReference,
+			Reason:            request.Reason,
+			Status:            request.Status,
+			CreatedAt:         request.CreatedAt,
+		})
+	}
+	return views
 }
 
 // CreateSalesCustomerCreditRequest lets the assigned sales user file an
