@@ -1691,6 +1691,10 @@ type BalanceLedgerFilter struct {
 	ModelName string
 	StartAt   int64
 	EndAt     int64
+	// MoneyOnly restricts the result to rows that moved the wallet. A consumption
+	// association has amount 0 and its real figure in usage_quota, so a "money
+	// movements" view must exclude it instead of showing blank amounts.
+	MoneyOnly bool
 }
 
 func balanceLedgerQuery(filter BalanceLedgerFilter) *gorm.DB {
@@ -1710,6 +1714,9 @@ func balanceLedgerQuery(filter BalanceLedgerFilter) *gorm.DB {
 	}
 	if filter.EntryType != "" {
 		query = query.Where(ledgerTable+".entry_type = ?", filter.EntryType)
+	}
+	if filter.MoneyOnly {
+		query = query.Where(ledgerTable + ".amount <> 0")
 	}
 	if filter.ModelName != "" {
 		consumptionTable := DB.NamingStrategy.TableName("BusinessConsumption")
@@ -1928,11 +1935,36 @@ func IsCompanyOwner(userID int) (bool, error) {
 	return count > 0, nil
 }
 
-// GetCompanySalesBalance returns a customer balance only when the account is
-// exclusively bound to the requested company. Historical data may predate the
-// one-company-per-wallet invariant; returning nil for those shared accounts is
-// safer than leaking another company's or personal funds through sales APIs.
-func GetCompanySalesBalance(companyID int) (*int, error) {
+const (
+	// ProjectBudgetReservationStatusOverBudgetPendingReconcile marks a hold that
+	// the settled charge could not cover, so the project must be reviewed.
+	ProjectBudgetReservationStatusOverBudgetPendingReconcile = projectBudgetReservationStatusOverBudgetPendingReconcile
+)
+
+// CompanySalesBalance is the customer wallet figure a sales user may read.
+//
+// The wallet belongs to the company owner account, so it can only be shown when
+// that account is bound to exactly one enterprise. Historical data may predate
+// the one-company-per-wallet invariant; for a shared account the amount is
+// withheld, and Reason tells the console *why* so it can label the cell instead
+// of rendering a bare dash that looks like a broken request.
+type CompanySalesBalance struct {
+	Available bool   `json:"available"`
+	Quota     int    `json:"quota"`
+	Reason    string `json:"reason"`
+}
+
+const (
+	// CompanySalesBalanceMultipleEnterprises is returned when the wallet owner has
+	// more than one enterprise, so no single company can claim the balance.
+	CompanySalesBalanceMultipleEnterprises = "multiple_enterprises"
+)
+
+// GetCompanySalesBalance resolves the balance a sales user may see for one
+// enterprise. The wallet belongs to the owner account, so it can only be shown
+// when that account is bound to exactly one enterprise; otherwise the amount is
+// withheld and Reason says why.
+func GetCompanySalesBalance(companyID int) (*CompanySalesBalance, error) {
 	if companyID <= 0 {
 		return nil, errors.New("invalid company id")
 	}
@@ -1945,14 +1977,13 @@ func GetCompanySalesBalance(companyID int) (*int, error) {
 		return nil, err
 	}
 	if companyCount != 1 {
-		return nil, nil
+		return &CompanySalesBalance{Reason: CompanySalesBalanceMultipleEnterprises}, nil
 	}
 	var user User
 	if err := DB.Select("id", "quota").First(&user, company.OwnerUserId).Error; err != nil {
 		return nil, err
 	}
-	balance := user.Quota
-	return &balance, nil
+	return &CompanySalesBalance{Available: true, Quota: user.Quota}, nil
 }
 
 func ListBusinessProjects(companyID int) ([]*BusinessProject, error) {

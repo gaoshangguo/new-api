@@ -40,6 +40,7 @@ import {
   type SalesProjectReminder,
   type SalesMemberConsumptionSummary,
   type SalesCreditRequest,
+  type SalesLedgerEntry,
 } from './types'
 
 function responseData<T>(response: ApiResponse<T>): T {
@@ -333,6 +334,21 @@ export async function getSalesCustomerCredits(
 ): Promise<{ items: SalesCreditRequest[]; total: number }> {
   const response = await api.get<ApiResponse<BusinessPage<SalesCreditRequest>>>(
     `/api/business/sales/customers/${companyId}/credits`,
+    { params: { p: page, page_size: pageSize } }
+  )
+  const data = responseData(response.data)
+  return { items: getBusinessItems(data), total: data.total ?? 0 }
+}
+
+// Money movements of one assigned customer. The credit-request list only holds
+// reviewed adjustments, so the ledger is what actually explains "did they pay?".
+export async function getSalesCustomerLedger(
+  companyId: number,
+  page: number,
+  pageSize: number
+): Promise<{ items: SalesLedgerEntry[]; total: number }> {
+  const response = await api.get<ApiResponse<BusinessPage<SalesLedgerEntry>>>(
+    `/api/business/sales/customers/${companyId}/ledger`,
     { params: { p: page, page_size: pageSize } }
   )
   const data = responseData(response.data)

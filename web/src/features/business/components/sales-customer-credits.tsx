@@ -43,12 +43,14 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { ledgerEntryLabelKey } from '@/features/finance/lib/ledger-entry-types'
 import { formatQuota } from '@/lib/format'
 import { formatDateTimeObject } from '@/lib/time'
 
 import {
   createSalesCustomerCreditRequest,
   getSalesCustomerCredits,
+  getSalesCustomerLedger,
   getSalesCustomerMemberConsumption,
 } from '../api'
 
@@ -114,6 +116,14 @@ export function SalesCustomerCredits(props: {
   const queryClient = useQueryClient()
   const [isRequestOpen, setIsRequestOpen] = useState(false)
   const [form, setForm] = useState<CreditRequestForm>(EMPTY_FORM)
+  // The ledger is the primary history: paid credits and administrator quota
+  // changes never create a review request, so a request-only list would hide most
+  // of the money that actually moved.
+  const ledgerQuery = useQuery({
+    queryKey: ['business', 'sales', 'customers', props.companyId, 'ledger'],
+    queryFn: () => getSalesCustomerLedger(props.companyId, 1, CREDIT_PAGE_SIZE),
+    enabled: props.companyId > 0,
+  })
   const creditsQuery = useQuery({
     queryKey: ['business', 'sales', 'customers', props.companyId, 'credits'],
     queryFn: () =>
@@ -148,6 +158,9 @@ export function SalesCustomerCredits(props: {
         ],
       })
       await queryClient.invalidateQueries({
+        queryKey: ['business', 'sales', 'customers', props.companyId, 'ledger'],
+      })
+      await queryClient.invalidateQueries({
         queryKey: [
           'business',
           'sales',
@@ -166,6 +179,7 @@ export function SalesCustomerCredits(props: {
     },
   })
   const items = creditsQuery.data?.items ?? []
+  const ledgerItems = ledgerQuery.data?.items ?? []
   const update = (name: keyof CreditRequestForm, value: string) => {
     setForm((previous) => ({ ...previous, [name]: value }))
   }
@@ -191,12 +205,13 @@ export function SalesCustomerCredits(props: {
           {t('Request adjustment')}
         </Button>
       </div>
-      {creditsQuery.isLoading && <Skeleton className='h-16 w-full' />}
-      {!creditsQuery.isLoading && creditsQuery.isError && (
+      {ledgerQuery.isLoading && <Skeleton className='h-16 w-full' />}
+      {!ledgerQuery.isLoading && ledgerQuery.isError && (
         <p className='text-destructive text-sm'>{t('Failed to load')}</p>
       )}
-      {!creditsQuery.isLoading &&
-        !creditsQuery.isError &&
+      {!ledgerQuery.isLoading &&
+        !ledgerQuery.isError &&
+        ledgerItems.length === 0 &&
         items.length === 0 && (
           <Empty className='min-h-24 border-0'>
             <EmptyHeader>
@@ -207,6 +222,36 @@ export function SalesCustomerCredits(props: {
             </EmptyHeader>
           </Empty>
         )}
+      {ledgerItems.length > 0 && (
+        <div className='space-y-2'>
+          {ledgerItems.map((entry) => (
+            <div
+              key={entry.id}
+              className='grid gap-1 rounded-lg border px-3 py-2 text-sm sm:grid-cols-[1fr_auto_auto]'
+            >
+              <span className='truncate'>
+                {t(ledgerEntryLabelKey(entry.entry_type))} ·{' '}
+                {entry.external_reference || t('Adjustment')}
+              </span>
+              <span
+                className={
+                  entry.amount < 0 ? 'text-destructive' : 'font-medium'
+                }
+              >
+                {formatQuota(entry.amount)}
+              </span>
+              <span className='text-muted-foreground text-xs'>
+                {formatDateTimeObject(new Date(entry.created_at * 1000))}
+              </span>
+              {entry.balance_snapshot_available ? (
+                <span className='text-muted-foreground text-xs sm:col-span-3'>
+                  {t('Balance after')}: {formatQuota(entry.balance_after)}
+                </span>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      )}
       {items.length > 0 && (
         <div className='space-y-2'>
           {items.map((item) => (

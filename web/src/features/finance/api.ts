@@ -165,6 +165,58 @@ export async function getManualCreditRequestPage(
   }
 }
 
+// A project budget exception is a budget hold that the settled charge could not
+// cover. It fails the project closed until a reviewer resolves it, so the queue
+// is a blocker rather than a report.
+export type ProjectBudgetReconciliation = {
+  id: number
+  project_id: number
+  project_name: string
+  company_id: number
+  company_name: string
+  user_id: number
+  username: string
+  token_id: number
+  request_id: string
+  reserved_quota: number
+  status: string
+  created_at: number
+  updated_at: number
+}
+
+export type ProjectBudgetReconciliationFilters = {
+  company_id?: number
+  project_id?: number
+  user_id?: number
+  token_id?: number
+  request_id?: string
+  include_resolved?: boolean
+}
+
+export async function getProjectBudgetReconciliations(
+  filters: ProjectBudgetReconciliationFilters,
+  page: number,
+  pageSize: number
+): Promise<FinancePage<ProjectBudgetReconciliation>> {
+  const response = await api.get<
+    ApiResponse<FinancePage<ProjectBudgetReconciliation>>
+  >(`${financePath}/budget-reconciliations`, {
+    params: { ...filters, p: page, page_size: pageSize },
+  })
+  return financePageResult(response.data)
+}
+
+export async function resolveProjectBudgetReconciliation(
+  id: number,
+  reason: string
+): Promise<ApiResponse<unknown>> {
+  const response = await api.post(
+    `${financePath}/budget-reconciliations/${id}/resolve`,
+    { reason }
+  )
+  return response.data
+}
+
 // A ledger entry cannot be edited, so a wrong one is corrected by filing a
 // reversal request that a second user approves.
 export async function reverseBalanceLedger(

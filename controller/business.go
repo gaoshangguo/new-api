@@ -556,6 +556,36 @@ func UpdateSalesCustomerMembers(c *gin.Context) {
 	common.ApiSuccess(c, salesCustomerMemberViews(members))
 }
 
+// GetSalesCustomerLedger lists the money movements of one assigned customer.
+//
+// The credit-request table only holds reviewed adjustments now that administrator
+// quota changes write a ledger row and no request, so a sales user reconciling
+// "did the customer pay" must read the same source as the summary's
+// "credits last 30 days": the balance ledger, scoped to the company.
+func GetSalesCustomerLedger(c *gin.Context) {
+	company, err := scopedSalesCompany(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	filter, err := balanceLedgerFilterFromQuery(c)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	filter.CompanyId = company.Id
+	// A consumption association carries amount 0 and no wallet delta, so it would
+	// only be a blank row in a money list. Usage has its own tab.
+	filter.MoneyOnly = true
+	pageInfo := common.GetPageQuery(c)
+	ledgers, total, err := model.ListBalanceLedgersWithFilter(filter, pageInfo.GetStartIdx(), pageInfo.GetPageSize())
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	businessPageSuccess(c, ledgers, total)
+}
+
 // GetSalesCustomerCredits exposes the wallet-credit history of one assigned
 // customer. A sales user reconciles "did the customer pay?" from the ledger, so
 // the list is the same source the finance queue writes, scoped by company.
@@ -1038,8 +1068,35 @@ func RejectManualCreditRequest(c *gin.Context) {
 func ListBusinessProjectBudgetReconciliations(c *gin.Context) {
 	pageInfo := common.GetPageQuery(c)
 	query := model.DB.Model(&model.BusinessProjectBudgetReservation{}).Order("updated_at desc, id desc")
-	if includeResolved := strings.TrimSpace(c.Query("include_resolved")); includeResolved != "true" && includeResolved != "1" {
-		query = query.Where("status = ?", "over_budget_pending_reconciliation")
+	includeResolved := strings.TrimSpace(c.Query("include_resolved")) == "true" || strings.TrimSpace(c.Query("include_resolved")) == "1"
+	if !includeResolved {
+		query = query.Where("status = ?", model.ProjectBudgetReservationStatusOverBudgetPendingReconcile)
+	}
+	// A reconciliation reviewer works one customer at a time, so the list must be
+	// filterable on the identifiers the exception is raised against.
+	for _, key := range []string{"project_id", "user_id", "token_id"} {
+		id, err := businessQueryID(c, key)
+		if err != nil {
+			common.ApiError(c, err)
+			return
+		}
+		if id > 0 {
+			query = query.Where(key+" = ?", id)
+		}
+	}
+	// The other finance tabs all filter by enterprise, so this one must too; the
+	// reservation itself only carries the project id.
+	companyID, err := businessQueryID(c, "company_id")
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if companyID > 0 {
+		query = query.Where("project_id IN (?)",
+			model.DB.Model(&model.BusinessProject{}).Select("id").Where("company_id = ?", companyID))
+	}
+	if requestId := strings.TrimSpace(c.Query("request_id")); requestId != "" {
+		query = query.Where("request_id = ?", requestId)
 	}
 	var total int64
 	if err := query.Count(&total).Error; err != nil {
@@ -1051,7 +1108,77 @@ func ListBusinessProjectBudgetReconciliations(c *gin.Context) {
 		common.ApiError(c, err)
 		return
 	}
-	businessPageSuccess(c, items, total)
+	views, err := projectBudgetReconciliationViews(items)
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	businessPageSuccess(c, views, total)
+}
+
+// projectBudgetReconciliationView names the entities behind a reservation. A raw
+// row only carries numeric ids, which forces a reviewer to look up the project and
+// customer in another screen before deciding.
+type projectBudgetReconciliationView struct {
+	model.BusinessProjectBudgetReservation
+	ProjectName string `json:"project_name"`
+	CompanyId   int    `json:"company_id"`
+	CompanyName string `json:"company_name"`
+	Username    string `json:"username"`
+}
+
+func projectBudgetReconciliationViews(items []*model.BusinessProjectBudgetReservation) ([]projectBudgetReconciliationView, error) {
+	views := make([]projectBudgetReconciliationView, 0, len(items))
+	if len(items) == 0 {
+		return views, nil
+	}
+	projectIDs := make([]int, 0, len(items))
+	userIDs := make([]int, 0, len(items))
+	for _, item := range items {
+		projectIDs = append(projectIDs, item.ProjectId)
+		userIDs = append(userIDs, item.UserId)
+	}
+	var projects []model.BusinessProject
+	if err := model.DB.Select("id", "name", "company_id").Where("id IN ?", projectIDs).Find(&projects).Error; err != nil {
+		return nil, err
+	}
+	projectByID := make(map[int]model.BusinessProject, len(projects))
+	companyIDs := make([]int, 0, len(projects))
+	for _, project := range projects {
+		projectByID[project.Id] = project
+		companyIDs = append(companyIDs, project.CompanyId)
+	}
+	var companies []model.Company
+	if len(companyIDs) > 0 {
+		if err := model.DB.Select("id", "name").Where("id IN ?", companyIDs).Find(&companies).Error; err != nil {
+			return nil, err
+		}
+	}
+	companyByID := make(map[int]model.Company, len(companies))
+	for _, company := range companies {
+		companyByID[company.Id] = company
+	}
+	var users []model.User
+	if err := model.DB.Select("id", "username").Where("id IN ?", userIDs).Find(&users).Error; err != nil {
+		return nil, err
+	}
+	usernameByID := make(map[int]string, len(users))
+	for _, user := range users {
+		usernameByID[user.Id] = user.Username
+	}
+	for _, item := range items {
+		view := projectBudgetReconciliationView{
+			BusinessProjectBudgetReservation: *item,
+			Username:                         usernameByID[item.UserId],
+		}
+		if project, ok := projectByID[item.ProjectId]; ok {
+			view.ProjectName = project.Name
+			view.CompanyId = project.CompanyId
+			view.CompanyName = companyByID[project.CompanyId].Name
+		}
+		views = append(views, view)
+	}
+	return views, nil
 }
 
 func ReconcileBusinessProjectBudgetReservation(c *gin.Context) {
@@ -1754,20 +1881,31 @@ func GetSalesCustomerSummary(c *gin.Context) {
 		return
 	}
 	lowBalanceProjectCount := 0
+	var balanceValue *int
+	unavailableReason := ""
 	if balance != nil {
+		unavailableReason = balance.Reason
+	}
+	if balance != nil && balance.Available {
+		quota := balance.Quota
+		balanceValue = &quota
 		for _, project := range projects {
-			if project.LowBalanceQuota > 0 && *balance <= project.LowBalanceQuota {
+			if project.LowBalanceQuota > 0 && quota <= project.LowBalanceQuota {
 				lowBalanceProjectCount++
 			}
 		}
 	}
 	common.ApiSuccess(c, gin.H{
-		"customer":          salesCustomerView{Id: company.Id, Name: company.Name},
-		"balance":           balance,
-		"balance_available": balance != nil,
-		"projects":          salesProjectViews(projects),
-		"usage":             usage,
-		"top_models":        topModels,
+		"customer": salesCustomerView{Id: company.Id, Name: company.Name},
+		"balance":  balanceValue,
+		// balance_available stays the single source of truth for "render a number";
+		// balance_unavailable_reason explains the exception so the console can label
+		// it instead of showing a dash that looks like a failed request.
+		"balance_available":          balanceValue != nil,
+		"balance_unavailable_reason": unavailableReason,
+		"projects":                   salesProjectViews(projects),
+		"usage":                      usage,
+		"top_models":                 topModels,
 		"alerts": gin.H{
 			"low_balance_project_count": lowBalanceProjectCount,
 		},

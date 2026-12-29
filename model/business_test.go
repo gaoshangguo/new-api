@@ -565,15 +565,22 @@ func TestCompanySalesBalanceHidesHistoricalSharedWallet(t *testing.T) {
 	balance, err := GetCompanySalesBalance(company.Id)
 	require.NoError(t, err)
 	require.NotNil(t, balance)
-	assert.Equal(t, customer.Quota, *balance)
+	assert.True(t, balance.Available)
+	assert.Equal(t, customer.Quota, balance.Quota)
+	assert.Empty(t, balance.Reason)
 
 	// Historical duplicate ownership may exist before the invariant is enabled.
-	// Sales must receive no account-wide balance in that ambiguous state.
+	// Sales must receive no account-wide balance in that ambiguous state, and the
+	// reason must be reported so the console can label the cell instead of showing
+	// an unexplained dash.
 	sharedCompany := &Company{Name: "Legacy Shared Wallet", OwnerUserId: customer.Id}
 	require.NoError(t, DB.Create(sharedCompany).Error)
 	balance, err = GetCompanySalesBalance(company.Id)
 	require.NoError(t, err)
-	assert.Nil(t, balance)
+	require.NotNil(t, balance)
+	assert.False(t, balance.Available)
+	assert.Zero(t, balance.Quota)
+	assert.Equal(t, CompanySalesBalanceMultipleEnterprises, balance.Reason)
 }
 
 func TestProjectUpdateRequiresAnAuditReason(t *testing.T) {

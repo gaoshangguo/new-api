@@ -131,6 +131,7 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			salesRoute.GET("/customers/:id/consumption/export", controller.ExportSalesCustomerConsumption)
 			salesRoute.GET("/customers/:id/projects", controller.GetSalesCustomerProjects)
 			salesRoute.GET("/customers/:id/credits", controller.GetSalesCustomerCredits)
+			salesRoute.GET("/customers/:id/ledger", controller.GetSalesCustomerLedger)
 			salesRoute.POST("/customers/:id/credits", controller.CreateSalesCustomerCreditRequest)
 			salesRoute.GET("/customers/:id/member-consumption", controller.GetSalesCustomerMemberConsumption)
 			salesRoute.GET("/customers/:id/follow-ups", middleware.RequirePermission(authz.BusinessFollowUpRead), controller.ListSalesCustomerFollowUps)

@@ -52,6 +52,7 @@ func setupSalesMemberTestDB(t *testing.T) *gorm.DB {
 		&model.ManualCreditRequest{},
 		&model.BusinessFollowUp{},
 		&model.BusinessProjectReminder{},
+		&model.BusinessProjectBudgetReservation{},
 	))
 	require.NoError(t, authz.Init(db))
 	t.Cleanup(func() {

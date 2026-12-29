@@ -43,6 +43,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import {
   Table,
   TableBody,
@@ -51,6 +52,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { Textarea } from '@/components/ui/textarea'
 import { formatQuota } from '@/lib/format'
 import { formatDateTimeObject } from '@/lib/time'
 
@@ -58,10 +60,13 @@ import {
   getBalanceLedgers,
   getBusinessConsumptions,
   getManualCreditRequestPage,
+  getProjectBudgetReconciliations,
   initializeOpeningBalance,
+  resolveProjectBudgetReconciliation,
   reverseBalanceLedger,
   type BalanceLedgerExportFilters,
   type ManualCreditFilters,
+  type ProjectBudgetReconciliation,
 } from '../api'
 import {
   LEDGER_ENTRY_TYPES,
@@ -313,6 +318,9 @@ function toLedgerFilters(
 // "manual_credit_request" in the middle of translated UI.
 const LEDGER_REFERENCE_LABELS: Record<string, string> = {
   manual_credit_request: 'Manual adjustment',
+  // Administrator user-management change: immediate, no review, referenced by its
+  // audit event instead of a ManualCreditRequest row.
+  admin_quota_adjustment: 'Administrator adjustment',
   topup: 'Top-up',
   redemption: 'Redemption code',
   opening_balance: 'Opening balance',
@@ -724,6 +732,281 @@ export function FinanceConsumptionTable() {
           />
         </>
       )}
+    </div>
+  )
+}
+
+/**
+ * Project budget exceptions. A capped project records consumption only when its
+ * request hold covers the settled charge; when it does not, the request is
+ * committed as an explicit exception and every later request on that project
+ * fails closed until a reviewer resolves it. Without this screen the only way out
+ * was a direct database edit, and the customer stayed blocked.
+ */
+export function FinanceBudgetReconciliations() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [filters, setFilters] = useState({
+    companyId: '',
+    projectId: '',
+    userId: '',
+    tokenId: '',
+    requestId: '',
+    includeResolved: false,
+  })
+  const [page, setPage] = useState(1)
+  const [target, setTarget] = useState<ProjectBudgetReconciliation | null>(null)
+  const [reason, setReason] = useState('')
+  const query = useQuery({
+    queryKey: ['finance', 'budget-reconciliations', filters, page],
+    queryFn: () =>
+      getProjectBudgetReconciliations(
+        {
+          company_id: positiveInt(filters.companyId),
+          project_id: positiveInt(filters.projectId),
+          user_id: positiveInt(filters.userId),
+          token_id: positiveInt(filters.tokenId),
+          request_id: filters.requestId.trim() || undefined,
+          include_resolved: filters.includeResolved || undefined,
+        },
+        page,
+        PAGE_SIZE
+      ),
+  })
+  const resolveMutation = useMutation({
+    mutationFn: async (input: { id: number; reason: string }) => {
+      const response = await resolveProjectBudgetReconciliation(
+        input.id,
+        input.reason
+      )
+      if (!response.success) {
+        throw new Error(response.message || t('Reconciliation failed'))
+      }
+    },
+    onSuccess: async () => {
+      toast.success(t('Project budget exception resolved'))
+      setTarget(null)
+      setReason('')
+      await queryClient.invalidateQueries({
+        queryKey: ['finance', 'budget-reconciliations'],
+      })
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof Error && error.message
+          ? error.message
+          : t('Reconciliation failed')
+      )
+    },
+  })
+  const items = query.data?.items ?? []
+  const update = (name: keyof typeof filters, value: string) => {
+    setFilters((previous) => ({ ...previous, [name]: value }))
+    setPage(1)
+  }
+
+  return (
+    <div className='space-y-3'>
+      <div className='bg-card grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-6'>
+        <div className='grid gap-1.5'>
+          <Label htmlFor='reconcile-company'>{t('Enterprise ID')}</Label>
+          <Input
+            id='reconcile-company'
+            inputMode='numeric'
+            value={filters.companyId}
+            onChange={(event) => update('companyId', event.target.value)}
+          />
+        </div>
+        <div className='grid gap-1.5'>
+          <Label htmlFor='reconcile-project'>{t('Project ID')}</Label>
+          <Input
+            id='reconcile-project'
+            inputMode='numeric'
+            value={filters.projectId}
+            onChange={(event) => update('projectId', event.target.value)}
+          />
+        </div>
+        <div className='grid gap-1.5'>
+          <Label htmlFor='reconcile-user'>{t('Customer user ID')}</Label>
+          <Input
+            id='reconcile-user'
+            inputMode='numeric'
+            value={filters.userId}
+            onChange={(event) => update('userId', event.target.value)}
+          />
+        </div>
+        <div className='grid gap-1.5'>
+          <Label htmlFor='reconcile-token'>{t('API key ID')}</Label>
+          <Input
+            id='reconcile-token'
+            inputMode='numeric'
+            value={filters.tokenId}
+            onChange={(event) => update('tokenId', event.target.value)}
+          />
+        </div>
+        <div className='grid gap-1.5'>
+          <Label htmlFor='reconcile-request'>{t('Request ID')}</Label>
+          <Input
+            id='reconcile-request'
+            value={filters.requestId}
+            onChange={(event) => update('requestId', event.target.value)}
+          />
+        </div>
+        <div className='flex items-end gap-2 pb-1'>
+          <Switch
+            id='reconcile-include-resolved'
+            checked={filters.includeResolved}
+            onCheckedChange={(checked) => {
+              setFilters((previous) => ({
+                ...previous,
+                includeResolved: checked,
+              }))
+              setPage(1)
+            }}
+          />
+          <Label htmlFor='reconcile-include-resolved'>
+            {t('Include resolved')}
+          </Label>
+        </div>
+      </div>
+      {query.isLoading && <Skeleton className='h-40 w-full' />}
+      {!query.isLoading && query.isError && (
+        <ErrorState
+          title={t('Failed to load')}
+          onRetry={() => void query.refetch()}
+        />
+      )}
+      {!query.isLoading && !query.isError && items.length === 0 && (
+        <Empty className='min-h-40 border-0'>
+          <EmptyHeader>
+            <EmptyTitle>{t('No budget exceptions')}</EmptyTitle>
+            <EmptyDescription>
+              {t('Every capped project request is covered by its budget hold.')}
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+      {!query.isLoading && !query.isError && items.length > 0 && (
+        <>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>{t('Time')}</TableHead>
+                <TableHead>{t('Enterprise')}</TableHead>
+                <TableHead>{t('Project')}</TableHead>
+                <TableHead>{t('Customer user ID')}</TableHead>
+                <TableHead>{t('Request ID')}</TableHead>
+                <TableHead>{t('Reserved amount')}</TableHead>
+                <TableHead>{t('Status')}</TableHead>
+                <TableHead className='text-right'>{t('Actions')}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {items.map((item) => (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    {formatDateTimeObject(new Date(item.updated_at * 1000))}
+                  </TableCell>
+                  <TableCell className='max-w-40 truncate'>
+                    {item.company_name || item.company_id || '-'}
+                  </TableCell>
+                  <TableCell className='max-w-40 truncate'>
+                    {item.project_name || item.project_id}
+                  </TableCell>
+                  <TableCell>{item.username || item.user_id}</TableCell>
+                  <TableCell className='text-muted-foreground max-w-44 truncate text-xs'>
+                    {item.request_id}
+                  </TableCell>
+                  <TableCell>{formatQuota(item.reserved_quota)}</TableCell>
+                  <TableCell>
+                    <StatusBadge
+                      label={t(
+                        item.status === 'reconciled'
+                          ? 'Reconciled'
+                          : 'Pending review'
+                      )}
+                      variant={
+                        item.status === 'reconciled' ? 'success' : 'warning'
+                      }
+                      copyable={false}
+                    />
+                  </TableCell>
+                  <TableCell className='text-right'>
+                    {item.status === 'reconciled' ? null : (
+                      <Button
+                        type='button'
+                        size='sm'
+                        variant='outline'
+                        onClick={() => setTarget(item)}
+                      >
+                        {t('Resolve')}
+                      </Button>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          <FinancePagination
+            page={page}
+            total={query.data?.total ?? 0}
+            busy={query.isFetching}
+            onPageChange={setPage}
+          />
+        </>
+      )}
+      <Dialog
+        open={target !== null}
+        onOpenChange={(open) => {
+          if (!open && !resolveMutation.isPending) {
+            setTarget(null)
+            setReason('')
+          }
+        }}
+        title={t('Resolve project budget exception')}
+        description={t(
+          'Resolving unblocks the project. The reason is written to the immutable audit trail.'
+        )}
+        footer={
+          <>
+            <Button
+              type='button'
+              variant='outline'
+              disabled={resolveMutation.isPending}
+              onClick={() => {
+                setTarget(null)
+                setReason('')
+              }}
+            >
+              {t('Cancel')}
+            </Button>
+            <Button
+              type='button'
+              disabled={resolveMutation.isPending || !reason.trim()}
+              onClick={() => {
+                if (!target) return
+                resolveMutation.mutate({ id: target.id, reason: reason.trim() })
+              }}
+            >
+              {resolveMutation.isPending
+                ? t('Processing...')
+                : t('Resolve exception')}
+            </Button>
+          </>
+        }
+      >
+        <div className='grid gap-2'>
+          <Label htmlFor='reconcile-reason'>{t('Reason')}</Label>
+          <Textarea
+            id='reconcile-reason'
+            rows={3}
+            autoFocus
+            value={reason}
+            disabled={resolveMutation.isPending}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        </div>
+      </Dialog>
     </div>
   )
 }

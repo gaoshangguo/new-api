@@ -188,11 +188,23 @@ func TestManageUserAdjustsQuotaForCompanyOwner(t *testing.T) {
 	assert.Equal(t, 0, ledger.BalanceBefore)
 	assert.Equal(t, 250, ledger.BalanceAfter)
 	assert.Equal(t, ownerAffiliateCompanyID(t, db, owner.Id), ledger.CompanyId)
+	assert.Equal(t, "admin_quota_adjustment", ledger.ReferenceType)
 
-	var adjustment model.ManualCreditRequest
-	require.NoError(t, db.First(&adjustment, ledger.ReferenceId).Error)
-	assert.Equal(t, model.ManualAdjustmentStatusApproved, adjustment.Status)
-	assert.Equal(t, ledger.Id, mustLedgerIdForRequest(t, db, adjustment.Id))
+	// The change is not a reviewed adjustment, so it must not appear in the
+	// maker-checker queue: an already-approved request there would sit next to
+	// real reviewed ones and misrepresent how the money moved.
+	var adjustments int64
+	require.NoError(t, db.Model(&model.ManualCreditRequest{}).Count(&adjustments).Error)
+	assert.Zero(t, adjustments)
+
+	// The ledger points at the audit event that carries operator, reason and the
+	// before/after balance, so the movement stays explainable.
+	var event model.BusinessAuditEvent
+	require.NoError(t, db.First(&event, ledger.ReferenceId).Error)
+	assert.Equal(t, "finance.adjustment.direct_apply", event.Action)
+	assert.Equal(t, owner.Id, event.ResourceId)
+	assert.NotEmpty(t, event.BeforeValue)
+	assert.NotEmpty(t, event.AfterValue)
 }
 
 // A direct adjustment is attributed to the wallet owner's enterprise, matching
@@ -274,11 +286,4 @@ func ownerAffiliateCompanyID(t *testing.T, db *gorm.DB, ownerUserId int) int {
 	var company model.Company
 	require.NoError(t, db.Where("owner_user_id = ?", ownerUserId).First(&company).Error)
 	return company.Id
-}
-
-func mustLedgerIdForRequest(t *testing.T, db *gorm.DB, requestId int) int {
-	t.Helper()
-	var ledger model.BalanceLedger
-	require.NoError(t, db.Where("reference_type = ? AND reference_id = ?", "manual_credit_request", requestId).First(&ledger).Error)
-	return ledger.Id
 }

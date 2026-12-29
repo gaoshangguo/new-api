@@ -268,11 +268,29 @@ export function SalesWorklist() {
                       {t('Customer balance')}
                     </p>
                   </div>
-                  <p className='text-lg font-semibold'>
-                    {summary.balance_available && summary.balance !== null
-                      ? formatQuota(summary.balance)
-                      : '—'}
-                  </p>
+                  <div className='text-right'>
+                    <p className='text-lg font-semibold'>
+                      {summary.balance_available && summary.balance !== null ? (
+                        formatQuota(summary.balance)
+                      ) : (
+                        <span className='text-muted-foreground text-sm font-normal'>
+                          {summary.balance_unavailable_reason ===
+                          'multiple_enterprises'
+                            ? t('Multiple enterprises')
+                            : t('Unavailable')}
+                        </span>
+                      )}
+                    </p>
+                    {!summary.balance_available &&
+                    summary.balance_unavailable_reason ===
+                      'multiple_enterprises' ? (
+                      <p className='text-muted-foreground text-xs'>
+                        {t(
+                          'This account owns several enterprises, so its wallet cannot be reported per customer.'
+                        )}
+                      </p>
+                    ) : null}
+                  </div>
                   <Button
                     type='button'
                     variant='outline'

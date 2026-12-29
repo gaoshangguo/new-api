@@ -30,6 +30,7 @@ import { useAuthStore } from '@/stores/auth-store'
 import { USER_ROLE } from '../users/constants'
 import {
   FinanceAdjustmentHistory,
+  FinanceBudgetReconciliations,
   FinanceConsumptionTable,
   FinanceLedgerTable,
   OpeningBalanceDialog,
@@ -112,6 +113,9 @@ export function FinanceManualCreditsPage() {
               </TabsTrigger>
               <TabsTrigger value='ledger'>{t('Ledger')}</TabsTrigger>
               <TabsTrigger value='consumption'>{t('Consumption')}</TabsTrigger>
+              <TabsTrigger value='budget'>
+                {t('Budget exceptions')}
+              </TabsTrigger>
             </TabsList>
             <TabsContent value='pending'>
               <ManualCreditQueue
@@ -129,6 +133,11 @@ export function FinanceManualCreditsPage() {
             </TabsContent>
             <TabsContent value='consumption'>
               <FinanceConsumptionTable />
+            </TabsContent>
+            {/* A budget exception blocks every later request on the project, so
+                resolving it belongs here instead of staying a hidden endpoint. */}
+            <TabsContent value='budget'>
+              <FinanceBudgetReconciliations />
             </TabsContent>
           </Tabs>
         </SectionPageLayout.Content>

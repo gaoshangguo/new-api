@@ -105,6 +105,9 @@ export type SalesCustomerSummary = {
   customer: SalesCustomer
   balance: number | null
   balance_available: boolean
+  // Set when balance_available is false so the console can label the exception
+  // instead of rendering a dash that looks like a failed request.
+  balance_unavailable_reason?: string
   projects: SalesProject[]
   usage: {
     last_7_days_quota: number
@@ -168,6 +171,25 @@ export type SalesCreditRequest = {
   reason: string
   note?: string
   status: string
+  created_at: number
+}
+
+// Money movement of an assigned customer. Administrator quota changes and paid
+// credits never create a review request, so this is the only list that shows
+// every actual movement of the customer wallet.
+export type SalesLedgerEntry = {
+  id: number
+  company_id: number
+  user_id: number
+  project_id: number
+  amount: number
+  usage_quota: number
+  balance_after: number
+  balance_snapshot_available: boolean
+  entry_type: string
+  reference_type: string
+  external_reference: string
+  reason: string
   created_at: number
 }
 

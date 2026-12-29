@@ -31,10 +31,10 @@ type DirectQuotaAdjustmentParams struct {
 	Actor             BusinessActor
 }
 
-// ApplyDirectQuotaAdjustment changes a wallet balance and records the same
-// auditable trail as a reviewed adjustment: an approved ManualCreditRequest row
-// (so the change appears in the finance history and can be reversed), an
-// append-only BalanceLedger row, and a business audit event.
+// ApplyDirectQuotaAdjustment changes a wallet balance the way administrator user
+// management always did — immediately, with no second approver — and makes the
+// change auditable by writing an append-only ledger row plus a business audit
+// event.
 //
 // User management previously called IncreaseUserQuota/DecreaseUserQuota
 // directly, which moved users.quota without any ledger row. The money then
@@ -42,9 +42,13 @@ type DirectQuotaAdjustmentParams struct {
 // the finance exports and the assigned sales user's "credits last 30 days" —
 // i.e. the platform held cash it could not account for.
 //
-// CreatedBy and ApprovedBy both name the operator on purpose: this path is
-// explicitly not an independent review, and recording that honestly is more
-// useful than pretending an approval happened.
+// This path deliberately does NOT create a ManualCreditRequest: that table is the
+// maker-checker review queue, and an adjustment that needs no review would show
+// up as an already-approved request next to real reviewed ones. Instead the
+// ledger row references the audit event it was written with
+// (reference_type = "admin_quota_adjustment"), so the operator, reason and
+// before/after snapshot stay one join away and the review queue keeps meaning
+// exactly one thing.
 func ApplyDirectQuotaAdjustment(params DirectQuotaAdjustmentParams) (*BalanceLedger, error) {
 	params.Reason = strings.TrimSpace(params.Reason)
 	params.Note = strings.TrimSpace(params.Note)
@@ -103,23 +107,28 @@ func ApplyDirectQuotaAdjustment(params DirectQuotaAdjustmentParams) (*BalanceLed
 		if err != nil {
 			return err
 		}
-		request := ManualCreditRequest{
-			CompanyId:         companyID,
-			UserId:            params.UserId,
-			EntryType:         entryType,
-			Amount:            amount,
-			ExternalReference: params.ExternalReference,
-			Reason:            params.Reason,
-			Note:              params.Note,
-			Status:            ManualAdjustmentStatusApproved,
-			CreatedBy:         params.Actor.UserId,
-			ApprovedBy:        params.Actor.UserId,
-		}
-		if err := tx.Create(&request).Error; err != nil {
-			return err
-		}
 		if err := tx.Model(&User{}).Where("id = ?", user.Id).
 			Update("quota", int(newQuota)).Error; err != nil {
+			return err
+		}
+		// The audit event is the reference of record: the ledger row and the
+		// operator/reason/snapshot trail are written by the same transaction, so a
+		// reader can always explain the money movement from one id. The after_value
+		// carries the resulting balance rather than the ledger row, which the
+		// reference already points at.
+		event := BusinessAuditEvent{
+			ActorUserId:  params.Actor.UserId,
+			ActorName:    params.Actor.Username,
+			RoleSnapshot: params.Actor.RoleSnapshot,
+			Action:       "finance.adjustment.direct_apply",
+			Resource:     "user",
+			ResourceId:   user.Id,
+			Reason:       params.Reason,
+			BeforeValue:  common.GetJsonString(map[string]interface{}{"quota": user.Quota, "frozen_quota": user.FrozenQuota}),
+			AfterValue:   common.GetJsonString(map[string]interface{}{"quota": int(newQuota), "frozen_quota": user.FrozenQuota + frozenDelta, "entry_type": entryType, "amount": availableDelta}),
+			Ip:           params.Actor.IP,
+		}
+		if err := tx.Create(&event).Error; err != nil {
 			return err
 		}
 		ledger = BalanceLedger{
@@ -132,18 +141,15 @@ func ApplyDirectQuotaAdjustment(params DirectQuotaAdjustmentParams) (*BalanceLed
 			FrozenBefore:             user.FrozenQuota,
 			FrozenAfter:              user.FrozenQuota + frozenDelta,
 			EntryType:                entryType,
-			ReferenceType:            "manual_credit_request",
-			ReferenceId:              request.Id,
+			ReferenceType:            "admin_quota_adjustment",
+			ReferenceId:              event.Id,
 			ExternalReference:        params.ExternalReference,
 			Reason:                   params.Reason,
 			Note:                     params.Note,
 			CreatedBy:                params.Actor.UserId,
 			ApprovedBy:               params.Actor.UserId,
 		}
-		if err := tx.Create(&ledger).Error; err != nil {
-			return err
-		}
-		return createBusinessAuditEvent(tx, params.Actor, "finance.adjustment.direct_apply", "manual_credit_request", request.Id, params.Reason, user.Quota, ledger)
+		return tx.Create(&ledger).Error
 	})
 	if err != nil {
 		return nil, err
