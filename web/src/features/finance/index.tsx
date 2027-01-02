@@ -17,7 +17,7 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQueryClient } from '@tanstack/react-query'
-import { Download, FileDown, Plus, Wallet } from 'lucide-react'
+import { Download, FileDown, FileSpreadsheet, Plus, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -35,6 +35,7 @@ import {
   FinanceLedgerTable,
   OpeningBalanceDialog,
 } from './components/finance-ledger-panels'
+import { BillingReportExportDialog } from './components/billing-report-export-dialog'
 import { LedgerExportDialog } from './components/ledger-export-dialog'
 import { ManualCreditQueue } from './components/manual-credit-queue'
 import { ManualCreditRequestDialog } from './components/manual-credit-request-dialog'
@@ -52,6 +53,8 @@ export function FinanceManualCreditsPage() {
   const [isOpeningBalanceOpen, setIsOpeningBalanceOpen] = useState(false)
   const [isLedgerExportOpen, setIsLedgerExportOpen] = useState(false)
   const [isConsumptionExportOpen, setIsConsumptionExportOpen] = useState(false)
+  const [isBillingReportExportOpen, setIsBillingReportExportOpen] =
+    useState(false)
   const canCreate = hasPermission(
     currentUser,
     FINANCE_PERMISSION_RESOURCE,
@@ -94,6 +97,14 @@ export function FinanceManualCreditsPage() {
           >
             <FileDown className='size-4' />
             {t('Export consumption')}
+          </Button>
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => setIsBillingReportExportOpen(true)}
+          >
+            <FileSpreadsheet className='size-4' />
+            {t('Export billing report')}
           </Button>
           {currentUser?.role === USER_ROLE.ROOT ? (
             <Button
@@ -180,6 +191,11 @@ export function FinanceManualCreditsPage() {
         open={isConsumptionExportOpen}
         onOpenChange={setIsConsumptionExportOpen}
         report='consumption'
+      />
+      <BillingReportExportDialog
+        open={isBillingReportExportOpen}
+        onOpenChange={setIsBillingReportExportOpen}
+        source='finance'
       />
     </>
   )

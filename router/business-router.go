@@ -23,6 +23,7 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			selfRoute.GET("/ledger/export", controller.ExportMyBalanceLedgers)
 			selfRoute.GET("/consumption", controller.ListMyBusinessConsumptions)
 			selfRoute.GET("/consumption/export", controller.ExportMyBusinessConsumptions)
+			selfRoute.GET("/billing-report/export", controller.ExportMyBillingReport)
 			// P0-04 用户控制台汇总（余额/冻结/错误率/待办）。
 			selfRoute.GET("/dashboard", controller.GetUserDashboardSummary)
 			selfRoute.GET("/vouchers", controller.ListMyVouchers)
@@ -89,6 +90,7 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			financeRoute.GET("/consumption", middleware.RequirePermission(authz.BusinessLedgerRead), controller.ListBusinessConsumptions)
 			financeRoute.GET("/ledger/export", middleware.RequirePermission(authz.BusinessLedgerRead), controller.ExportBalanceLedgers)
 			financeRoute.GET("/consumption/export", middleware.RequirePermission(authz.BusinessLedgerRead), controller.ExportBusinessConsumptions)
+			financeRoute.GET("/billing-report/export", middleware.RequirePermission(authz.BusinessLedgerRead), controller.ExportFinanceBillingReport)
 			financeRoute.POST("/ledger/:id/reverse", middleware.RequirePermission(authz.BusinessManualCreditCreate), controller.ReverseBalanceLedger)
 			financeRoute.POST("/companies/:company_id/opening-balance", middleware.RootAuth(), controller.InitializeBusinessOpeningBalance)
 
@@ -129,6 +131,7 @@ func registerBusinessRoutes(apiRouter *gin.RouterGroup) {
 			salesRoute.GET("/customers/:id/export-model-options", controller.GetSalesCustomerExportModelOptions)
 			salesRoute.GET("/customers/:id/ledger/export", controller.ExportSalesCustomerLedger)
 			salesRoute.GET("/customers/:id/consumption/export", controller.ExportSalesCustomerConsumption)
+			salesRoute.GET("/customers/:id/billing-report/export", controller.ExportSalesCustomerBillingReport)
 			salesRoute.GET("/customers/:id/projects", controller.GetSalesCustomerProjects)
 			salesRoute.GET("/customers/:id/credits", controller.GetSalesCustomerCredits)
 			salesRoute.GET("/customers/:id/ledger", controller.GetSalesCustomerLedger)

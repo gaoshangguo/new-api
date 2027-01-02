@@ -6041,6 +6041,17 @@
     "Zero retention": "零数据保留",
     "Zhipu": "智谱",
     "Zhipu V4": "智谱 V4",
-    "Zoom": "缩放"
+    "Zoom": "缩放",
+    "Billing report exported.": "账单报表已导出。",
+    "Billing report export failed": "账单报表导出失败",
+    "Enterprise customer bill": "企业客户账单",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "导出所选账期与报表页签的 Excel 工作簿。",
+    "Export billing report": "导出账单报表",
+    "Only report tabs supported by the current account are available.": "仅可选择当前账号可导出的报表页签。",
+    "Report tabs": "报表页签",
+    "Select at least one report": "至少选择一种报表",
+    "Start date and end date are required": "开始日期和结束日期为必填项",
+    "Upstream channel bill": "上游渠道账单",
+    "User bill": "用户账单"
   }
 }

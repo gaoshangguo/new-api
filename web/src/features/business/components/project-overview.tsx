@@ -18,7 +18,7 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, Trash2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 import { ErrorState } from '@/components/error-state'
@@ -31,20 +31,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { ComboboxInput } from '@/components/ui/combobox-input'
 import {
   Empty,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
 } from '@/components/ui/empty'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { formatQuota } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -86,6 +79,14 @@ export function ProjectOverview() {
   })
   const companyData = companiesQuery.data
   const companyItems = companyData ?? []
+  const companyOptions = useMemo(
+    () =>
+      (companyData ?? []).map((company) => ({
+        value: String(company.id),
+        label: company.name,
+      })),
+    [companyData]
+  )
 
   useEffect(() => {
     if (
@@ -203,29 +204,22 @@ export function ProjectOverview() {
           </CardDescription>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
-          <Select
-            items={companyItems.map((company) => ({
-              value: String(company.id),
-              label: company.name,
-            }))}
-            value={selectedCompanyId === null ? null : String(selectedCompanyId)}
-            onValueChange={(value) => {
-              if (value) setSelectedCompanyId(Number(value))
-            }}
-          >
-            <SelectTrigger className='w-full sm:w-64'>
-              <SelectValue placeholder={t('Select an enterprise customer')} />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              <SelectGroup>
-                {companyItems.map((company) => (
-                  <SelectItem key={company.id} value={String(company.id)}>
-                    {company.name}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <div className='w-full sm:w-64'>
+            <ComboboxInput
+              options={companyOptions}
+              value={
+                selectedCompanyId === null ? '' : String(selectedCompanyId)
+              }
+              onValueChange={(value) => {
+                const id = Number(value)
+                if (Number.isSafeInteger(id) && id > 0) {
+                  setSelectedCompanyId(id)
+                }
+              }}
+              placeholder={t('Search an enterprise customer')}
+              emptyText={t('No results')}
+            />
+          </div>
           <Button
             type='button'
             size='sm'

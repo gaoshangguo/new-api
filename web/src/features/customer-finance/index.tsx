@@ -1,5 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Receipt, Wallet } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileSpreadsheet,
+  Receipt,
+  Wallet,
+} from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -18,6 +24,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { BillingReportExportDialog } from '@/features/finance/components/billing-report-export-dialog'
 import { ledgerEntryLabelKey } from '@/features/finance/lib/ledger-entry-types'
 import { formatQuota } from '@/lib/format'
 import { formatDateTimeObject } from '@/lib/time'
@@ -118,6 +125,7 @@ export function CustomerFinancePage() {
   const [filter, setFilter] = useState<CustomerFinanceFilter>({})
   const [ledgerPage, setLedgerPage] = useState(1)
   const [consumptionPage, setConsumptionPage] = useState(1)
+  const [reportExportOpen, setReportExportOpen] = useState(false)
 
   const ledgerQuery = useQuery({
     queryKey: ['customer-finance', 'ledger', filter, ledgerPage],
@@ -280,10 +288,21 @@ export function CustomerFinancePage() {
   }
 
   return (
-    <SectionPageLayout>
-      <SectionPageLayout.Title>
-        {t('Financial details')}
-      </SectionPageLayout.Title>
+    <>
+      <SectionPageLayout>
+        <SectionPageLayout.Title>
+          {t('Financial details')}
+        </SectionPageLayout.Title>
+        <SectionPageLayout.Actions>
+          <Button
+            size='sm'
+            variant='outline'
+            onClick={() => setReportExportOpen(true)}
+          >
+            <FileSpreadsheet className='size-4' />
+            {t('Export billing report')}
+          </Button>
+        </SectionPageLayout.Actions>
       <SectionPageLayout.Content>
         <div className='space-y-4'>
           <div className='bg-card grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-5'>
@@ -336,5 +355,11 @@ export function CustomerFinancePage() {
         </div>
       </SectionPageLayout.Content>
     </SectionPageLayout>
+      <BillingReportExportDialog
+        open={reportExportOpen}
+        onOpenChange={setReportExportOpen}
+        source='self'
+      />
+    </>
   )
 }

@@ -164,7 +164,9 @@ export function ComboboxInput({
 
   const showDropdown =
     open &&
-    (filteredOptions.length > 0 || (allowCustomValue && searchValue.trim()))
+    (filteredOptions.length > 0 ||
+      allowCustomValue ||
+      searchValue.trim().length > 0)
 
   // Render the dropdown through a portal at the document root and position it
   // relative to the input. Ancestors with `overflow: hidden/auto` (such as the

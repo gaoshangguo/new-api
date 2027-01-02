@@ -312,3 +312,49 @@ export async function getSalesCustomerExportModelOptions(
   }
   return body.data?.models ?? []
 }
+
+export type BillingReportExportParams = {
+  start_date: string
+  end_date: string
+  report_types?: string
+  company_id?: number
+  user_id?: number
+  channel_id?: number
+}
+
+export async function exportFinanceBillingReport(
+  params: BillingReportExportParams
+): Promise<Blob> {
+  const response = await api.get(
+    '/api/business/finance/billing-report/export',
+    {
+      responseType: 'blob',
+      params,
+    }
+  )
+  return response.data
+}
+
+export async function exportMyBillingReport(
+  params: BillingReportExportParams
+): Promise<Blob> {
+  const response = await api.get('/api/business/self/billing-report/export', {
+    responseType: 'blob',
+    params,
+  })
+  return response.data
+}
+
+export async function exportSalesCustomerBillingReport(
+  companyId: number,
+  params: BillingReportExportParams
+): Promise<Blob> {
+  const response = await api.get(
+    `/api/business/sales/customers/${companyId}/billing-report/export`,
+    {
+      responseType: 'blob',
+      params,
+    }
+  )
+  return response.data
+}

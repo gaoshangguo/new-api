@@ -6041,6 +6041,17 @@
     "Zero retention": "Aucune rétention",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Billing report exported.": "Rapport de facturation exporté.",
+    "Billing report export failed": "Échec de l'export du rapport de facturation",
+    "Enterprise customer bill": "Facture client entreprise",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "Exportez un classeur Excel avec les onglets sélectionnés pour la période choisie.",
+    "Export billing report": "Exporter le rapport de facturation",
+    "Only report tabs supported by the current account are available.": "Seuls les onglets pris en charge par le compte actuel sont disponibles.",
+    "Report tabs": "Onglets du rapport",
+    "Select at least one report": "Sélectionnez au moins un rapport",
+    "Start date and end date are required": "La date de début et la date de fin sont obligatoires",
+    "Upstream channel bill": "Facture du fournisseur amont",
+    "User bill": "Facture utilisateur"
   }
 }

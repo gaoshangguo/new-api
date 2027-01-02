@@ -6041,6 +6041,17 @@
     "Zero retention": "Zero retention",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Billing report exported.": "Billing report exported.",
+    "Billing report export failed": "Billing report export failed",
+    "Enterprise customer bill": "Enterprise customer bill",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "Export an Excel workbook with the selected report tabs for the chosen period.",
+    "Export billing report": "Export billing report",
+    "Only report tabs supported by the current account are available.": "Only report tabs supported by the current account are available.",
+    "Report tabs": "Report tabs",
+    "Select at least one report": "Select at least one report",
+    "Start date and end date are required": "Start date and end date are required",
+    "Upstream channel bill": "Upstream channel bill",
+    "User bill": "User bill"
   }
 }

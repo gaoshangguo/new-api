@@ -6041,6 +6041,17 @@
     "Zero retention": "零數據保留",
     "Zhipu": "智譜",
     "Zhipu V4": "智譜 V4",
-    "Zoom": "縮放"
+    "Zoom": "縮放",
+    "Billing report exported.": "帳單報表已匯出。",
+    "Billing report export failed": "帳單報表匯出失敗",
+    "Enterprise customer bill": "企業客戶帳單",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "匯出所選帳期與報表頁籤的 Excel 活頁簿。",
+    "Export billing report": "匯出帳單報表",
+    "Only report tabs supported by the current account are available.": "僅可選擇目前帳號可匯出的報表頁籤。",
+    "Report tabs": "報表頁籤",
+    "Select at least one report": "至少選擇一種報表",
+    "Start date and end date are required": "開始日期與結束日期為必填",
+    "Upstream channel bill": "上游渠道帳單",
+    "User bill": "使用者帳單"
   }
 }

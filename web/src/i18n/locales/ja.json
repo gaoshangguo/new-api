@@ -6041,6 +6041,17 @@
     "Zero retention": "データ保持なし",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V 4",
-    "Zoom": "ズーム"
+    "Zoom": "ズーム",
+    "Billing report exported.": "請求書レポートをエクスポートしました。",
+    "Billing report export failed": "請求書レポートのエクスポートに失敗しました",
+    "Enterprise customer bill": "企業顧客請求書",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "選択した期間・タブの Excel ワークブックをエクスポートします。",
+    "Export billing report": "請求書レポートをエクスポート",
+    "Only report tabs supported by the current account are available.": "現在のアカウントでエクスポートできるタブのみ選択できます。",
+    "Report tabs": "レポートタブ",
+    "Select at least one report": "レポートを 1 つ以上選択してください",
+    "Start date and end date are required": "開始日と終了日は必須です",
+    "Upstream channel bill": "上流チャネル請求書",
+    "User bill": "ユーザー請求書"
   }
 }

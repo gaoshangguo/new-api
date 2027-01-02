@@ -6041,6 +6041,17 @@
     "Zero retention": "Không lưu dữ liệu",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Billing report exported.": "Đã xuất báo cáo hóa đơn.",
+    "Billing report export failed": "Xuất báo cáo hóa đơn thất bại",
+    "Enterprise customer bill": "Hóa đơn khách hàng doanh nghiệp",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "Xuất bảng tính Excel với các trang báo cáo đã chọn trong kỳ được chọn.",
+    "Export billing report": "Xuất báo cáo hóa đơn",
+    "Only report tabs supported by the current account are available.": "Chỉ khả dụng các trang báo cáo được tài khoản hiện tại hỗ trợ.",
+    "Report tabs": "Trang báo cáo",
+    "Select at least one report": "Chọn ít nhất một báo cáo",
+    "Start date and end date are required": "Ngày bắt đầu và ngày kết thúc là bắt buộc",
+    "Upstream channel bill": "Hóa đơn kênh thượng nguồn",
+    "User bill": "Hóa đơn người dùng"
   }
 }

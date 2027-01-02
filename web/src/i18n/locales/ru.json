@@ -6041,6 +6041,17 @@
     "Zero retention": "Без хранения данных",
     "Zhipu": "Zhipu",
     "Zhipu V4": "Zhipu V4",
-    "Zoom": "Zoom"
+    "Zoom": "Zoom",
+    "Billing report exported.": "Отчёт по счетам экспортирован.",
+    "Billing report export failed": "Не удалось экспортировать отчёт по счетам",
+    "Enterprise customer bill": "Счёт корпоративного клиента",
+    "Export an Excel workbook with the selected report tabs for the chosen period.": "Экспортируйте книгу Excel с выбранными вкладками отчёта за указанный период.",
+    "Export billing report": "Экспортировать отчёт по счетам",
+    "Only report tabs supported by the current account are available.": "Доступны только вкладки, поддерживаемые текущей учётной записью.",
+    "Report tabs": "Вкладки отчёта",
+    "Select at least one report": "Выберите хотя бы один отчёт",
+    "Start date and end date are required": "Укажите дату начала и дату окончания",
+    "Upstream channel bill": "Счёт вышестоящего канала",
+    "User bill": "Счёт пользователя"
   }
 }

@@ -17,7 +17,8 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { FileSpreadsheet } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 
@@ -40,6 +41,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { LedgerExportDialog } from '@/features/finance/components/ledger-export-dialog'
+import { BillingReportExportDialog } from '@/features/finance/components/billing-report-export-dialog'
 import { formatQuota } from '@/lib/format'
 
 import {
@@ -62,12 +64,14 @@ export function SalesWorklist() {
   const [exportReport, setExportReport] = useState<
     'ledger' | 'consumption' | null
   >(null)
+  const [billingReportOpen, setBillingReportOpen] = useState(false)
   const { t } = useTranslation()
   const [profileOpen, setProfileOpen] = useState(false)
   const [membersOpen, setMembersOpen] = useState(false)
   const [selectedCustomerId, setSelectedCustomerId] = useState<number | null>(
     null
   )
+  const [customerKeyword, setCustomerKeyword] = useState('')
   const [logStartDate, setLogStartDate] = useState('')
   const [logEndDate, setLogEndDate] = useState('')
   const [logsOpen, setLogsOpen] = useState(false)
@@ -78,6 +82,14 @@ export function SalesWorklist() {
   })
   const customerData = customersQuery.data
   const customerItems = customerData ?? []
+  const filteredCustomerItems = useMemo(() => {
+    const keyword = customerKeyword.trim().toLowerCase()
+    const items = customerData ?? []
+    if (!keyword) return items
+    return items.filter((customer) =>
+      customer.name.toLowerCase().includes(keyword)
+    )
+  }, [customerData, customerKeyword])
   const invitationQuery = useQuery({
     queryKey: ['business', 'sales', 'invitation'],
     queryFn: getSalesInvitationCode,
@@ -227,23 +239,49 @@ export function SalesWorklist() {
               >
                 {t('Export consumption')}
               </Button>
+              <Button
+                type='button'
+                variant='outline'
+                size='sm'
+                disabled={selectedCustomerId === null}
+                onClick={() => setBillingReportOpen(true)}
+              >
+                <FileSpreadsheet className='size-4' />
+                {t('Export billing report')}
+              </Button>
             </div>
           </CardHeader>
           <CardContent className='grid gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]'>
-            <div className='flex max-h-64 flex-row gap-2 overflow-x-auto pb-1 lg:max-h-none lg:flex-col lg:overflow-y-auto'>
-              {customerItems.map((customer) => (
-                <Button
-                  key={customer.id}
-                  type='button'
-                  variant={
-                    customer.id === selectedCustomerId ? 'secondary' : 'ghost'
-                  }
-                  className='min-w-40 justify-start lg:min-w-0'
-                  onClick={() => setSelectedCustomerId(customer.id)}
-                >
-                  <span className='truncate'>{customer.name}</span>
-                </Button>
-              ))}
+            <div className='flex min-w-0 flex-col gap-2'>
+              <Input
+                className='h-8 lg:h-9'
+                value={customerKeyword}
+                onChange={(event) =>
+                  setCustomerKeyword(event.currentTarget.value)
+                }
+                placeholder={t('Search...')}
+                aria-label={t('Search')}
+              />
+              <div className='flex max-h-64 flex-row gap-2 overflow-x-auto pb-1 lg:max-h-96 lg:flex-col lg:overflow-y-auto'>
+                {filteredCustomerItems.map((customer) => (
+                  <Button
+                    key={customer.id}
+                    type='button'
+                    variant={
+                      customer.id === selectedCustomerId ? 'secondary' : 'ghost'
+                    }
+                    className='min-w-40 justify-start lg:min-w-0'
+                    onClick={() => setSelectedCustomerId(customer.id)}
+                  >
+                    <span className='truncate'>{customer.name}</span>
+                  </Button>
+                ))}
+                {filteredCustomerItems.length === 0 ? (
+                  <p className='text-muted-foreground px-2 py-4 text-center text-sm'>
+                    {t('No matching items')}
+                  </p>
+                ) : null}
+              </div>
             </div>
             {summaryQuery.isLoading && (
               <div className='space-y-3'>
@@ -517,6 +555,15 @@ export function SalesWorklist() {
             customerItems.find((customer) => customer.id === selectedCustomerId)
               ?.name
           }
+        />
+      ) : null}
+      {selectedCustomerId !== null ? (
+        <BillingReportExportDialog
+          open={billingReportOpen}
+          onOpenChange={setBillingReportOpen}
+          source='sales'
+          companyId={selectedCustomerId}
+          companyName={summary?.customer.name ?? ''}
         />
       ) : null}
       {selectedCustomerId != null && (

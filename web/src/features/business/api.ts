@@ -50,6 +50,34 @@ function responseData<T>(response: ApiResponse<T>): T {
   return response.data
 }
 
+const LIST_PAGE_SIZE = 100
+const LIST_MAX_PAGES = 100
+
+// Pickers (enterprise customer / sales customer) need the full list rather than
+// one page: the backend caps page_size at 100, so keep fetching pages until the
+// reported total is covered. Without this, companies beyond the first page can
+// never be selected.
+async function getAllBusinessPageItems<T>(
+  url: string
+): Promise<T[]> {
+  const items: T[] = []
+  for (let page = 1; page <= LIST_MAX_PAGES; page++) {
+    const response = await api.get<ApiResponse<BusinessPage<T>>>(url, {
+      params: { p: page, page_size: LIST_PAGE_SIZE },
+    })
+    const data = responseData(response.data)
+    const pageItems = getBusinessItems(data)
+    items.push(...pageItems)
+    if (pageItems.length === 0) {
+      break
+    }
+    if (data.total !== undefined && items.length >= data.total) {
+      break
+    }
+  }
+  return items
+}
+
 export async function getSalesCustomerLogs(
   companyId: number,
   startAt?: number,
@@ -126,11 +154,7 @@ export async function getSalesCustomerReminders(): Promise<
 }
 
 export async function getBusinessCompanies(): Promise<BusinessCompany[]> {
-  const response = await api.get<ApiResponse<BusinessPage<BusinessCompany>>>(
-    '/api/business/companies',
-    { params: { p: 1, page_size: 25 } }
-  )
-  return getBusinessItems(responseData(response.data))
+  return getAllBusinessPageItems<BusinessCompany>('/api/business/companies')
 }
 
 export type CompanyUserCandidate = {
@@ -272,11 +296,9 @@ export async function getCompanyProjects(
 }
 
 export async function getSalesCustomers(): Promise<SalesCustomer[]> {
-  const response = await api.get<ApiResponse<BusinessPage<SalesCustomer>>>(
-    '/api/business/sales/customers',
-    { params: { p: 1, page_size: 25 } }
+  return getAllBusinessPageItems<SalesCustomer>(
+    '/api/business/sales/customers'
   )
-  return getBusinessItems(responseData(response.data))
 }
 
 export async function getSalesInvitationCode(): Promise<string> {
